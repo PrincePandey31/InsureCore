@@ -1,0 +1,265 @@
+Phase 5 reference verification: Linux Node 24, Python 3.12, local PostgreSQL 19, Redis 7.4.2. Windows Docker execution, GitHub-hosted Actions and interactive browser clicks were not exercised.
+
+> insurecore@0.1.0 typecheck
+> tsc --noEmit && tsc -p apps/frontend --noEmit
+
+
+> insurecore@0.1.0 test
+> vitest run && python -m pytest -q services
+
+
+ RUN  v4.1.12 <workspace>/InsureCore
+
+
+ Test Files  3 passed (3)
+      Tests  15 passed (15)
+   Start at  06:34:21
+   Duration  697ms (transform 115ms, setup 0ms, import 620ms, tests 158ms, environment 1ms)
+
+..........................................                               [100%]
+=============================== warnings summary ===============================
+../../../..site-packages/anyio/pytest_plugin.py:14
+  site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+../../../..site-packages/fastapi/testclient.py:1
+  site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+42 passed, 2 warnings in 0.61s
+
+> insurecore@0.1.0 build
+> next build apps/frontend --webpack
+
+▲ Next.js 16.5.2 (webpack)
+⚠ Warning: Next.js ignored package-lock.json in <workspace><workspace>/InsureCore).
+ To use this directory, set `outputFileTracingRoot` in your Next.js config.
+
+✓ Running next.config.mjs took 24ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 4.2s
+  Running TypeScript ...
+  Finished TypeScript in 3.4s ...
+  Collecting page data using 4 workers ...
+  Generating static pages using 4 workers (0/3) ...
+✓ Generating static pages using 4 workers (3/3) in 245ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+
+○  (Static)  prerendered as static content
+
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:55485"
+
+5 migrations found in prisma/migrations
+
+Applying migration `001_foundation`
+Applying migration `002_access`
+Applying migration `003_policy_lifecycle`
+Applying migration `004_rating`
+Applying migration `005_claim_workflow`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 001_foundation/
+    └─ migration.sql
+  └─ 002_access/
+    └─ migration.sql
+  └─ 003_policy_lifecycle/
+    └─ migration.sql
+  └─ 004_rating/
+    └─ migration.sql
+  └─ 005_claim_workflow/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
+> insurecore@0.1.0 db:seed
+> node --env-file=.env scripts/seed.mjs
+
+Synthetic product catalogue ready
+
+> insurecore@0.1.0 demo
+> node --env-file=.env --import tsx scripts/demo.mjs
+
+Demo logins ready in .local/demo.json. Keep this file private.
+
+> insurecore@0.1.0 demo:analytics
+> node --env-file=.env --import tsx scripts/seed-analytics.mjs
+
+Synthetic analytics fixtures ready (existing records preserved).
+
+> insurecore@0.1.0 test:db
+> node --env-file=.env --test tests/database.mjs
+
+▶ transactional insurance lifecycle and database protections
+  ✔ immutable quote premium (2.864871ms)
+  ✔ immutable rating breakdown (3.657504ms)
+  ✔ managed claim transition (3.575508ms)
+  ✔ managed claim amount immutable (1.140847ms)
+  ✔ claim estimate immutable (1.171223ms)
+  ✔ settlement amount immutable (1.192208ms)
+  ✔ invalid settlement attempt (1.204229ms)
+  ✔ duplicate payout (1.241552ms)
+  ✔ invalid dates (1.114714ms)
+  ✔ negative premium (1.013137ms)
+  ✔ wrong coverage (2.368471ms)
+  ✔ audit update (0.962318ms)
+  ✔ audit deletion (0.565859ms)
+✔ transactional insurance lifecycle and database protections (63.251762ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 202.130336
+
+> insurecore@0.1.0 verify
+> node scripts/verify.mjs
+
+PASS health and readiness 8181
+PASS health and readiness 8182
+PASS health and readiness 5085
+PASS dashboard, proxy and three seeded products
+
+> insurecore@0.1.0 verify:access
+> node scripts/access.mjs
+
+PASS role and record scope holder
+PASS role and record scope second
+PASS role and record scope agent
+PASS role and record scope underwriter
+PASS role and record scope claims
+PASS role and record scope finance
+PASS role and record scope admin
+PASS evidence privacy, review and audit
+PASS token rotation and revocation.
+56 HTTP checks passed.
+
+> insurecore@0.1.0 verify:lifecycle
+> node scripts/lifecycle.mjs
+
+PASS quote pricing, scope, approval and concurrent issuance
+PASS endorsement scope, dates, approvals and historical terms
+PASS rejection, renewal and audited lifecycle
+61 lifecycle HTTP checks passed.
+
+> insurecore@0.1.0 verify:rating
+> node scripts/rating.mjs
+
+PASS authoritative Python rates and persisted rule breakdown
+PASS claim preview authorization, date eligibility, deductible and capped estimate
+PASS claim volumes, processing time, review indicators and scoped privacy
+34 rating and analytics HTTP checks passed.
+
+> insurecore@0.1.0 verify:claims
+> node scripts/claims.mjs
+
+PASS submission, eligibility, duplicate prevention, scope and identity mock
+PASS protected evidence, completeness, review, rejection and independent appeal decision
+PASS settlement concurrency, signed callbacks, failure retry and replay prevention
+PASS email/SMS sandbox retry and audit
+82 claims and integration HTTP checks passed.
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:55485"
+
+4 migrations found in prisma/migrations
+
+Applying migration `001_foundation`
+Applying migration `002_access`
+Applying migration `003_policy_lifecycle`
+Applying migration `004_rating`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 001_foundation/
+    └─ migration.sql
+  └─ 002_access/
+    └─ migration.sql
+  └─ 003_policy_lifecycle/
+    └─ migration.sql
+  └─ 004_rating/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
+> insurecore@0.1.0 db:seed
+> node --env-file=.env scripts/seed.mjs
+
+Synthetic product catalogue ready
+
+> insurecore@0.1.0 demo
+> node --env-file=.env --import tsx scripts/demo.mjs
+
+Demo logins ready in .local/demo.json. Keep this file private.
+
+> insurecore@0.1.0 demo:analytics
+> node --env-file=.env --import tsx scripts/seed-analytics.mjs
+
+Synthetic analytics fixtures ready (existing records preserved).
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema.prisma
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:55485"
+
+5 migrations found in prisma/migrations
+
+Applying migration `005_claim_workflow`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 005_claim_workflow/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+PASS Phase 4 migration preserves 7 accounts, 3 policies, 6 historical claims, 3 documents and 2 decisions
+86 source files
+48
+compose
+up
+--wait
+--wait-timeout
+120
+db
+redis
+common.ps1
+setup-phase1.ps1
+setup-phase2.ps1
+setup-phase3.ps1
+setup-phase4.ps1
+setup-phase5.ps1
+start-phase1.ps1
+start-phase2.ps1
+start-phase3.ps1
+start-phase4.ps1
+start-phase5.ps1
+stop-phase1.ps1
+test-phase1.ps1
+verify-phase1.ps1
+verify-phase2.ps1
+verify-phase3.ps1
+verify-phase4.ps1
+verify-phase5.ps1
+Copied 62 files. Local environment and database volume preserved.
+Copied 0 files. Local environment and database volume preserved.
+Copied 50 files. Local environment and database volume preserved.
+Copied 0 files. Local environment and database volume preserved.
+Copied 42 files. Local environment and database volume preserved.
+Copied 0 files. Local environment and database volume preserved.
+Copied 21 files. Local environment and database volume preserved.

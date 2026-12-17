@@ -271,3 +271,24 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
+.claim-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+  padding: 14px;
+  background: #edf6f2;
+  border-radius: 10px;
+}
+.claim-metrics h2 {
+  font-size: clamp(16px, 2vw, 22px);
+  overflow-wrap: anywhere;
+}
+.claim-card button {
+  padding: 8px 13px;
+}
+@media (max-width: 640px) {
+  .claim-metrics {
+    grid-template-columns: 1fr;
+  }
+}

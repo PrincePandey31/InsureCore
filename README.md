@@ -1,73 +1,72 @@
-# InsureCore · Phase 4
+# InsureCore · Phase 5
 
-A local insurance engineering sandbox with a Decimal-based premium engine, date eligibility and claim calculations, versioned pricing snapshots and claims analytics. This release builds on the existing role-based login, quotes, underwriting decisions, issuance, renewals and endorsements. Everything uses synthetic data and no external AI or LLM.
+A local educational insurance workspace. This release adds a transactionally enforced claim workflow, protected evidence, synthetic identity checks, independent appeal review, a signed payment sandbox and mock email/SMS delivery. No real claims, identity documents, payments, or messages are processed.
 
-## Upgrade on Windows
+## Windows installation
 
-Use Node.js 24, Python 3.12, Git, PowerShell and Docker Desktop (Linux containers). Stop the previous InsureCore development terminal with Ctrl+C. Download and extract the new archive into its own staging directory.
+Use Node.js 24, Python 3.12, Git, PowerShell and Docker Desktop (Linux containers). Stop the previous development terminal with Ctrl+C. Download and extract the ZIP to a separate directory.
 
 ```powershell
-$stage="P:\InsureCore-Phase4-$(New-Guid)"
-Expand-Archive "$HOME\Downloads\InsureCore-Phase-4.zip" -DestinationPath $stage
-powershell -NoProfile -ExecutionPolicy Bypass -File "$stage\Install-Phase4.ps1" -Destination "P:\InsureCore"
+$stage="P:\InsureCore-Phase5-$(New-Guid)"
+Expand-Archive "$HOME\Downloads\InsureCore-Phase-5.zip" -DestinationPath $stage
+powershell -NoProfile -ExecutionPolicy Bypass -File "$stage\Install-Phase5.ps1" -Destination "P:\InsureCore"
 ```
 
-The installer accepts original Phase 1–3 files. It checks source hashes and aborts before copying if replaced files have conflicting local edits. Existing .env, locally generated credentials and PostgreSQL volume are preserved. Migration 004 adds a nullable rating breakdown (legacy quotes keep their prices), immutable quote pricing protection and a claim timestamp index. The installer seeds one additional synthetic policy and four claims only once. Two historical decisions are included to demonstrate processing-time metrics.
+The installer accepts original Phase 1–4 files, checks hashes, and copies missing/upgraded source files. It preserves .env, .local and the database volume. Conflicts in changed files stop copying for manual review. Migration 005 adds managed claim details, evidence object storage, identity and appeal history, idempotency ledger, payment events, notifications and state constraints. Existing claims remain visible as read-only historical fixtures in the new claims workspace. No old data is removed.
 
-If dependency downloads are interrupted after source copying, resume setup:
+Resume an interrupted setup after the files are copied:
 
 ```powershell
 Set-Location P:\InsureCore
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-phase4.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-phase5.ps1
 ```
 
-Start and retrieve the existing demo login credentials:
+Start the application:
 
 ```powershell
 Set-Location P:\InsureCore
 Get-Content .\.local\demo.json -Raw | ConvertFrom-Json | Format-Table email,password
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-phase4.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-phase5.ps1
 ```
 
-Open http://127.0.0.1:3085. Keep the terminal running. Never commit .env or .local.
+Open http://127.0.0.1:3085. Keep the terminal open. Only use synthetic information. Do not publish .local or .env.
 
-## Demonstration
+## Manual demonstration
 
-1. Sign in as holder or agent and request a quote. Expand Pricing breakdown on the resulting quote. The server uses the PostgreSQL catalogue, not user-provided prices, and calls the Python rating service. Each quote saves a priced snapshot and its rule version.
-2. Sign in as underwriter, approve the quote with a reason, then sign in as holder or assigned agent and issue it. Earlier prices are unchanged. For renewal the same rating flow applies to a new quote.
-3. As holder or assigned claims officer, open Policies and expand Calculate claim estimate. Select the synthetic policy IC-ANALYTICS-1, use today's date and a loss amount of 14500.25. The expected estimate is 4500.25. Change the date to before start, or a future date, to see eligibility reasons. This read-only preview does not create a claim or authorize a payout.
-4. As claims officer, open Claims analytics. Choose the date range and view volumes, average first-decision processing time and indicators with assigned claim references. Administrator sees only aggregate analytics. No other roles can use the claims analytics endpoint.
-5. Use the Phase 3 workflow for endorsements. Select a loss date before and after an approved effective date; the preview uses the dated coverage terms at the loss date. See docs/phase3.md for the prior insurance workflow.
+1. Sign in as holder@insurecore.example. In My claims, select an assigned policy with today's date inside its term (for example IC-ANALYTICS-1), report a synthetic loss, and submit. The estimate is calculated using the Python engine from the policy terms at the loss date. Use one managed claim per policy, coverage and loss date. If that incident already exists, use another valid date or issue a separate demo policy.
+2. In the new claim, verify synthetic identity. Simulate a mismatch first if desired. Upload a synthetic TXT, PDF, PNG or JPEG file up to 1 MiB. For example create a note using the command below (save outside the Git project). The system accepts at most five distinct files per managed claim.
+3. Sign out and sign in as claims@insurecore.example. Open the claim, download the evidence, mark it reviewed and start review. Approve or reject with a reason. An approval requires verified identity, at least one evidence file, all evidence reviewed and a positive stored estimate. A rejection records a reason.
+4. To demonstrate an appeal, reject a reviewed claim, sign in as holder and submit an appeal reason. Sign in as underwriter@insurecore.example to review the appeal and approve or reject. A claims officer cannot decide the appeal. A single appeal is permitted.
+5. As finance@insurecore.example, open an approved claim, create a settlement and simulate failed payment. Retry the settlement to increment its attempt. Simulate success to mark the claim settled. No external funds are transferred.
+6. As admin@insurecore.example, open Notification sandbox. Simulate a failed email or SMS delivery and retry it with success. Check the activity and analytics panels. No real notifications are sent.
 
-## Rule and API details
+```powershell
+Set-Content -Path "$HOME\Downloads\synthetic-incident.txt" -Value "Synthetic assessment evidence only" -Encoding UTF8
+```
 
-The reviewed versioned configuration is services/rules/sandbox-rate-v2.json. Rates are synthetic assumptions. See docs/phase4-engine.md for formulas, versioning, API examples and privacy boundaries.
+## Verify
 
-## Verification
-
-In a second PowerShell terminal:
+In a second terminal run:
 
 ```powershell
 Set-Location P:\InsureCore
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-phase4.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-phase5.ps1
 ```
 
-This runs health checks, Phase 2 and Phase 3 regressions and Phase 4 HTTP verification. It creates additional demo quotes, policies and review events. Use the local demo database only. Expected final line: 34 rating and analytics HTTP checks passed. Wait one minute if rate limited. Unit and database checks also run during setup.
+The script exercises all previous regressions plus the claims and integration workflow, including concurrent approval and settlement requests, evidence privacy, identity mismatch, rejection, appeal, signature tampering, replay and retry. It creates additional synthetic policies, claims, payment events and notifications. Use only the local demo database. Wait one minute if repeated sign-ins trigger the rate limit. The expected final line is 82 claims and integration HTTP checks passed.
 
-For the local correctness benchmark:
+The original API, Python and database tests run during setup. The reference output is in docs/phase5-results.txt. Local Linux PostgreSQL and Redis processes were used for verification; full Windows Docker installation, GitHub-hosted Actions and manual browser clicks still require learner verification.
 
-```powershell
-.\.venv\Scripts\python.exe -m services.benchmark
-```
+## Architecture and API
 
-See docs/phase4-results.txt for the reference test run. The reference environment uses local PostgreSQL and Redis processes rather than Windows Docker Desktop. GitHub Actions and interactive browser validation on the learner's machine are still required.
+See docs/phase5-workflow.md for transitions, authorization, integration contracts and limitations. Prior documents are preserved at docs/phase1.md through docs/phase4.md. The system remains loopback-only. Evidence is stored in a transactionally linked PostgreSQL bytea object store, with file type checks, size limits and SHA-256 verification. The payment, identity, email and SMS integrations are deliberately local sandbox adapters and do not require vendor accounts. No malware scanning, real identity or external payment provider is integrated.
 
 ## Git
 
 ```powershell
 git add .gitignore .env.example .github apps services prisma scripts tests docs README.md compose.yaml package.json package-lock.json requirements.txt tsconfig.json
 git diff --cached --stat
-git commit -m "Integrate versioned Python insurance rating eligibility and claims analytics"
+git commit -m "Implement secure claims workflow appeals evidence and signed settlement sandbox"
 ```
 
-Do not expose the application publicly in this phase. The local Python service endpoints are loopback-only, and authorization is enforced in Express. The Phase 5 scope covers actual claim filing, workflow, evidence and settlement; this release adds only the preview and reporting functionality.
+Phase 6 will consolidate and improve the six role-based dashboards. Deployment security and remote monitoring remain later work.

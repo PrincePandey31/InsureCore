@@ -20,22 +20,23 @@ model audit {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model claims {
-  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  policy        String      @db.Uuid
-  party         String      @db.Uuid
-  product       String
-  coverage_code String
-  loss_date     DateTime    @db.Date
-  amount        Decimal     @db.Decimal(14, 2)
-  state         String      @default("submitted")
-  request_key   String      @unique
-  created_at    DateTime    @default(now()) @db.Timestamptz(6)
-  insured       insured     @relation(fields: [policy, party], references: [policy, party], onDelete: NoAction, onUpdate: NoAction)
-  policies      policies    @relation(fields: [policy, product], references: [id, product], onDelete: NoAction, onUpdate: NoAction)
-  coverage      coverage    @relation(fields: [product, coverage_code], references: [product, code], onDelete: NoAction, onUpdate: NoAction)
-  decisions     decisions[]
-  documents     documents[]
-  payments      payments?
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  policy          String           @db.Uuid
+  party           String           @db.Uuid
+  product         String
+  coverage_code   String
+  loss_date       DateTime         @db.Date
+  amount          Decimal          @db.Decimal(14, 2)
+  state           String           @default("submitted")
+  request_key     String           @unique
+  created_at      DateTime         @default(now()) @db.Timestamptz(6)
+  claim_workflows claim_workflows?
+  insured         insured          @relation(fields: [policy, party], references: [policy, party], onDelete: NoAction, onUpdate: NoAction)
+  policies        policies         @relation(fields: [policy, product], references: [id, product], onDelete: NoAction, onUpdate: NoAction)
+  coverage        coverage         @relation(fields: [product, coverage_code], references: [product, code], onDelete: NoAction, onUpdate: NoAction)
+  decisions       decisions[]
+  documents       documents[]
+  payments        payments?
 
   @@index([state, created_at], map: "claims_queue")
   @@index([policy, loss_date], map: "policy_claims")
@@ -77,6 +78,7 @@ model documents {
   object_key       String            @unique
   sha256           String
   claims           claims            @relation(fields: [claim], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  evidence_objects evidence_objects?
   evidence_reviews evidence_reviews?
 
   @@unique([claim, sha256])
@@ -104,12 +106,14 @@ model parties {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model payments {
-  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  claim       String  @unique @db.Uuid
-  request_key String  @unique
-  amount      Decimal @db.Decimal(14, 2)
-  state       String
-  claims      claims  @relation(fields: [claim], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claim          String           @unique @db.Uuid
+  request_key    String           @unique
+  amount         Decimal          @db.Decimal(14, 2)
+  state          String
+  attempt        Int              @default(1)
+  payment_events payment_events[]
+  claims         claims           @relation(fields: [claim], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -157,20 +161,26 @@ model products {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model accounts {
-  id                                  String             @id @db.Uuid
-  email                               String             @unique
-  role                                String
-  password_hash                       String
-  enabled                             Boolean            @default(true)
-  parties                             parties            @relation(fields: [id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  assignments                         assignments[]
-  endorsements                        endorsements[]
-  evidence_reviews                    evidence_reviews[]
-  quotes_quotes_agentToaccounts       quotes[]           @relation("quotes_agentToaccounts")
-  quotes_quotes_holderToaccounts      quotes[]           @relation("quotes_holderToaccounts")
-  quotes_quotes_requesterToaccounts   quotes[]           @relation("quotes_requesterToaccounts")
-  quotes_quotes_underwriterToaccounts quotes[]           @relation("quotes_underwriterToaccounts")
-  sessions                            sessions[]
+  id                                                        String              @id @db.Uuid
+  email                                                     String              @unique
+  role                                                      String
+  password_hash                                             String
+  enabled                                                   Boolean             @default(true)
+  parties                                                   parties             @relation(fields: [id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignments                                               assignments[]
+  claim_appeals                                             claim_appeals[]
+  claim_workflows_claim_workflows_appeal_reviewerToaccounts claim_workflows[]   @relation("claim_workflows_appeal_reviewerToaccounts")
+  claim_workflows_claim_workflows_reviewerToaccounts        claim_workflows[]   @relation("claim_workflows_reviewerToaccounts")
+  endorsements                                              endorsements[]
+  evidence_objects                                          evidence_objects[]
+  evidence_reviews                                          evidence_reviews[]
+  identity_checks                                           identity_checks[]
+  quotes_quotes_agentToaccounts                             quotes[]            @relation("quotes_agentToaccounts")
+  quotes_quotes_holderToaccounts                            quotes[]            @relation("quotes_holderToaccounts")
+  quotes_quotes_requesterToaccounts                         quotes[]            @relation("quotes_requesterToaccounts")
+  quotes_quotes_underwriterToaccounts                       quotes[]            @relation("quotes_underwriterToaccounts")
+  sessions                                                  sessions[]
+  workflow_requests                                         workflow_requests[]
 }
 
 model assignments {
@@ -223,15 +233,16 @@ model endorsements {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model policy_terms {
-  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  policy        String   @db.Uuid
-  product       String
-  coverage_code String
-  effective     DateTime @db.Date
-  limit_amount  Decimal  @db.Decimal(14, 2)
-  deductible    Decimal  @db.Decimal(14, 2)
-  policies      policies @relation(fields: [policy, product], references: [id, product], onDelete: NoAction, onUpdate: NoAction)
-  coverage      coverage @relation(fields: [product, coverage_code], references: [product, code], onDelete: NoAction, onUpdate: NoAction)
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  policy          String            @db.Uuid
+  product         String
+  coverage_code   String
+  effective       DateTime          @db.Date
+  limit_amount    Decimal           @db.Decimal(14, 2)
+  deductible      Decimal           @db.Decimal(14, 2)
+  claim_workflows claim_workflows[]
+  policies        policies          @relation(fields: [policy, product], references: [id, product], onDelete: NoAction, onUpdate: NoAction)
+  coverage        coverage          @relation(fields: [product, coverage_code], references: [product, code], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([policy, effective])
 }
@@ -269,4 +280,99 @@ model quotes {
   @@unique([requester, request_key])
   @@index([holder, created_at(sort: Desc)], map: "quote_holder")
   @@index([underwriter, state, created_at], map: "quote_review")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model claim_appeals {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claim           String          @unique @db.Uuid
+  actor           String          @db.Uuid
+  reason          String
+  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  accounts        accounts        @relation(fields: [actor], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  claim_workflows claim_workflows @relation(fields: [claim], references: [claim], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model claim_workflows {
+  claim                                              String                @id @db.Uuid
+  incident_key                                       String                @unique
+  description                                        String
+  reviewer                                           String                @db.Uuid
+  appeal_reviewer                                    String                @db.Uuid
+  identity_verified                                  Boolean               @default(false)
+  estimate                                           Decimal               @db.Decimal(14, 2)
+  approved_amount                                    Decimal?              @db.Decimal(14, 2)
+  rule_version                                       String
+  terms                                              String                @db.Uuid
+  claim_appeals                                      claim_appeals?
+  accounts_claim_workflows_appeal_reviewerToaccounts accounts              @relation("claim_workflows_appeal_reviewerToaccounts", fields: [appeal_reviewer], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  claims                                             claims                @relation(fields: [claim], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  accounts_claim_workflows_reviewerToaccounts        accounts              @relation("claim_workflows_reviewerToaccounts", fields: [reviewer], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  policy_terms                                       policy_terms          @relation(fields: [terms], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  identity_checks                                    identity_checks[]
+  notification_outbox                                notification_outbox[]
+
+  @@index([appeal_reviewer], map: "workflow_appeal_reviewer")
+  @@index([reviewer], map: "workflow_reviewer")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model evidence_objects {
+  document    String    @id @db.Uuid
+  media_type  String
+  content     Bytes
+  uploaded_by String    @db.Uuid
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  documents   documents @relation(fields: [document], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  accounts    accounts  @relation(fields: [uploaded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model identity_checks {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claim           String          @db.Uuid
+  actor           String          @db.Uuid
+  matched         Boolean
+  checked_at      DateTime        @default(now()) @db.Timestamptz(6)
+  accounts        accounts        @relation(fields: [actor], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  claim_workflows claim_workflows @relation(fields: [claim], references: [claim], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model notification_outbox {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claim           String          @db.Uuid
+  event           String
+  channel         String
+  state           String          @default("pending")
+  attempts        Int             @default(0)
+  last_signature  String?
+  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  claim_workflows claim_workflows @relation(fields: [claim], references: [claim], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([state, created_at], map: "notification_queue")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payment_events {
+  id          String   @id @db.Uuid
+  payment     String   @db.Uuid
+  attempt     Int
+  outcome     String
+  fingerprint String
+  event_time  DateTime @db.Timestamptz(6)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  payments    payments @relation(fields: [payment], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([payment, attempt])
+}
+
+model workflow_requests {
+  actor       String   @db.Uuid
+  request_key String   @db.Uuid
+  fingerprint String
+  response    Json
+  accounts    accounts @relation(fields: [actor], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([actor, request_key])
 }

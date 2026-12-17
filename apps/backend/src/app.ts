@@ -74,7 +74,7 @@ export function createApp(
     res.status(404).json({ error: "Route not found" });
   });
   const unavailable: express.ErrorRequestHandler = (_err, _req, res, _next) => {
-    if (_err.status === 400 || _err.status === 413) {
+    if (_err.status === 400 || _err.status === 413 || _err.status === 415) {
       res.status(_err.status).json({ error: "Invalid request body" });
       return;
     }

@@ -2,6 +2,7 @@
 import { useState, useEffect, type ReactNode } from "react";
 import Lifecycle from "./lifecycle";
 import { ClaimsAnalytics } from "./insights";
+import { ClaimsWorkspace, NotificationSandbox } from "./claims-workspace";
 type User = { role: string; email: string };
 type Row = {
   number: string;
@@ -199,6 +200,17 @@ export default function Workspace({ children }: { children: ReactNode }) {
             api={api}
             onChange={load}
           />
+        )}
+        {["holder", "claims", "underwriter", "finance"].includes(user.role) && (
+          <ClaimsWorkspace
+            key={user.email}
+            role={user.role}
+            api={api}
+            onChange={load}
+          />
+        )}
+        {user.role === "admin" && (
+          <NotificationSandbox key={user.email} api={api} />
         )}
         {["admin", "claims"].includes(user.role) && (
           <ClaimsAnalytics key={user.email} api={api} />

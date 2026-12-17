@@ -74,6 +74,62 @@ test("transactional insurance lifecycle and database protections", async (t) => 
       [quote],
       "P0001",
     );
+    const managedPolicy = await id(
+      `INSERT INTO policies(number,holder,product,starts,ends,status)
+       SELECT $1,id,'AUTO','2026-01-01','2026-12-31','issued' FROM accounts WHERE email='holder@insurecore.example'`,
+      [randomUUID()],
+    );
+    await q(
+      "INSERT INTO insured(policy,party) SELECT id,holder FROM policies WHERE id=$1",
+      [managedPolicy],
+    );
+    const terms = await id(
+      "INSERT INTO policy_terms(policy,product,coverage_code,effective,limit_amount,deductible) VALUES($1,'AUTO','STANDARD','2026-01-01',500000,5000)",
+      [managedPolicy],
+    );
+    const managedClaim = await id(
+      "INSERT INTO claims(policy,party,product,coverage_code,loss_date,amount,request_key) SELECT id,holder,product,'STANDARD','2026-02-01',10000,$2 FROM policies WHERE id=$1",
+      [managedPolicy, randomUUID()],
+    );
+    await q(
+      `INSERT INTO claim_workflows(claim,incident_key,description,reviewer,appeal_reviewer,estimate,rule_version,terms)
+      SELECT $1,$2,'Synthetic test',a.id,u.id,5000,'sandbox-claim-v1',$3 FROM accounts a CROSS JOIN accounts u WHERE a.email='claims@insurecore.example' AND u.email='underwriter@insurecore.example'`,
+      [managedClaim, randomUUID(), terms],
+    );
+    await reject(
+      "managed claim transition",
+      "UPDATE claims SET state='settled' WHERE id=$1",
+      [managedClaim],
+      "P0001",
+    );
+    await reject(
+      "managed claim amount immutable",
+      "UPDATE claims SET amount=100 WHERE id=$1",
+      [managedClaim],
+      "P0001",
+    );
+    await reject(
+      "claim estimate immutable",
+      "UPDATE claim_workflows SET estimate=9999 WHERE claim=$1",
+      [managedClaim],
+      "P0001",
+    );
+    const managedPayment = await id(
+      "INSERT INTO payments(claim,request_key,amount,state) VALUES($1,$2,5000,'pending')",
+      [managedClaim, randomUUID()],
+    );
+    await reject(
+      "settlement amount immutable",
+      "UPDATE payments SET amount=1 WHERE id=$1",
+      [managedPayment],
+      "P0001",
+    );
+    await reject(
+      "invalid settlement attempt",
+      "UPDATE payments SET attempt=99 WHERE id=$1",
+      [managedPayment],
+      "P0001",
+    );
     await reject("duplicate payout", pay, [claim, randomUUID()], "23505");
     await reject(
       "invalid dates",

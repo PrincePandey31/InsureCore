@@ -34,5 +34,6 @@ jobs:
           npm run verify:access
           npm run verify:lifecycle
           npm run verify:rating
+          npm run verify:claims
       - if: always()
         run: docker compose down

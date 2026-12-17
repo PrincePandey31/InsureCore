@@ -7,6 +7,8 @@ import type { Pool } from "pg";
 import { matches, randomToken, digest } from "./password.js";
 import { lifecycle } from "./policy.js";
 import { insights } from "./insights.js";
+import { claimsWorkflow } from "./claims.js";
+import { createHash } from "node:crypto";
 
 const origins = ["http://127.0.0.1:3085", "http://localhost:3085"];
 const cookie = { httpOnly: true, sameSite: "strict" as const, path: "/api/v1" };
@@ -128,6 +130,7 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
   });
   router.use(lifecycle(db));
   router.use(insights(db));
+  router.use(claimsWorkflow(db));
   router.get("/me", (_, res) => {
     res.json(res.locals.user);
   });
@@ -138,7 +141,7 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
     CASE WHEN $2 IN ('claims','holder') THEN d.id END AS document,
     CASE WHEN $2 IN ('claims','holder') THEN r.reviewed_at END AS reviewed
     FROM policies p LEFT JOIN claims c ON c.policy=p.id LEFT JOIN documents d ON d.claim=c.id
-    LEFT JOIN evidence_reviews r ON r.document=d.id WHERE ${scope} ORDER BY (p.number IN ('IC-1001','IC-1002')) DESC,p.number LIMIT 50`,
+    LEFT JOIN evidence_reviews r ON r.document=d.id LEFT JOIN claim_workflows w ON w.claim=c.id WHERE w.claim IS NULL AND ${scope} ORDER BY (p.number IN ('IC-1001','IC-1002')) DESC,p.number LIMIT 50`,
       [id, role],
     );
     res.json(result.rows);
@@ -158,7 +161,10 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
     const { id, role } = res.locals.user;
     if (!["GET", "POST"].includes(req.method))
       return fail(res, 405, "Unsupported method");
-    if (role !== "claims" && !(role === "holder" && req.method === "GET"))
+    if (
+      role !== "claims" &&
+      !(["holder", "underwriter"].includes(role) && req.method === "GET")
+    )
       return fail(res, 403, "Access denied");
     if (!z.uuid().safeParse(req.params.id).success)
       return fail(res, 400, "Invalid identifier");
@@ -167,8 +173,9 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
       await dbh.query("BEGIN");
       const doc = (
         await dbh.query(
-          `SELECT p.number,d.sha256 FROM documents d JOIN claims c ON c.id=d.claim
-    JOIN policies p ON p.id=c.policy WHERE ${scope} AND d.id=$3 AND d.object_key='fixture/'||p.number FOR SHARE OF p,d`,
+          `SELECT p.number,d.sha256,d.object_key,c.state,w.claim AS managed,w.reviewer,w.appeal_reviewer,EXISTS(SELECT 1 FROM claim_appeals WHERE claim=c.id) AS appealed_before,o.content,o.media_type FROM documents d JOIN claims c ON c.id=d.claim
+    JOIN policies p ON p.id=c.policy LEFT JOIN claim_workflows w ON w.claim=c.id LEFT JOIN evidence_objects o ON o.document=d.id
+    WHERE ${scope} AND d.id=$3 AND (d.object_key='fixture/'||p.number OR o.document IS NOT NULL) FOR UPDATE OF c`,
           [id, role, req.params.id],
         )
       ).rows[0];
@@ -176,13 +183,30 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
         await dbh.query("ROLLBACK");
         return fail(res, 404, "Document unavailable");
       }
-      const body = "Synthetic incident notice for " + doc.number;
-      if (doc.sha256 !== digest(body)) {
+      if (
+        role === "underwriter" &&
+        (!doc.managed || doc.appeal_reviewer !== id || !doc.appealed_before)
+      ) {
+        await dbh.query("ROLLBACK");
+        return fail(res, 403, "Access denied");
+      }
+      const body =
+        doc.content ??
+        Buffer.from("Synthetic incident notice for " + doc.number);
+      if (doc.sha256 !== createHash("sha256").update(body).digest("hex")) {
         await dbh.query("ROLLBACK");
         return fail(res, 409, "Integrity check failed");
       }
       await dbh.query("SELECT set_config('app.actor',$1,true)", [id]);
       if (req.method === "POST") {
+        if (
+          doc.managed &&
+          (doc.reviewer !== id ||
+            !["submitted", "review", "appealed"].includes(doc.state))
+        ) {
+          await dbh.query("ROLLBACK");
+          return fail(res, 409, "Evidence review is closed or unassigned");
+        }
         await dbh.query(
           "INSERT INTO evidence_reviews(document,reviewer) VALUES($1,$2) ON CONFLICT(document) DO NOTHING",
           [req.params.id, id],
@@ -195,7 +219,19 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
       }
       await dbh.query("COMMIT");
       if (req.method === "POST") res.json({ reviewed: true });
-      else res.type("text/plain").send(body);
+      else if (doc.content) {
+        const ext: Record<string, string> = {
+          "text/plain": "txt",
+          "application/pdf": "pdf",
+          "image/png": "png",
+          "image/jpeg": "jpg",
+        };
+        res
+          .set("X-Content-Type-Options", "nosniff")
+          .attachment("claim-evidence." + ext[doc.media_type])
+          .type("application/octet-stream")
+          .send(body);
+      } else res.type("text/plain").send(body.toString("utf8"));
     } catch (error) {
       await dbh.query("ROLLBACK").catch(() => {});
       throw error;
