@@ -1,0 +1,36 @@
+name: Foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Start isolated dependencies
+        run: |
+          sed -e "s/DB_PLACEHOLDER/$(openssl rand -hex 24)/g" -e "s/CACHE_PLACEHOLDER/$(openssl rand -hex 24)/g" .env.example > .env
+          docker compose up -d --wait --wait-timeout 120
+      - run: npm ci && python -m pip install -r requirements.txt
+      - run: npm run db:generate && npm run db:deploy && npm run db:seed && npm run demo
+      - run: npm run typecheck && npm test && npm run test:db
+      - run: npm run build
+      - name: Verify local application and access controls
+        run: |
+          npm run dev > /tmp/insurecore-dev.log 2>&1 &
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:5085/ready && curl -fsS http://127.0.0.1:3085/ >/dev/null; then break; fi
+            sleep 2
+          done
+          npm run verify
+          npm run verify:access
+      - if: always()
+        run: docker compose down

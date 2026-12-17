@@ -1,0 +1,28 @@
+name: insurecore
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: insurecore
+      POSTGRES_USER: insure
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run setup first}
+    ports: ["127.0.0.1:55485:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U insure -d insurecore"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server","--requirepass","${REDIS_PASSWORD:?Run setup first}","--save",""]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    ports: ["127.0.0.1:56385:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+volumes:
+  pgdata:

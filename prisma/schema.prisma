@@ -1,0 +1,191 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model audit {
+  id          BigInt   @id @default(autoincrement())
+  entity      String
+  action      String
+  record_key  Json
+  actor       String
+  occurred_at DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@index([entity, occurred_at], map: "audit_time")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model claims {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  policy        String      @db.Uuid
+  party         String      @db.Uuid
+  product       String
+  coverage_code String
+  loss_date     DateTime    @db.Date
+  amount        Decimal     @db.Decimal(14, 2)
+  state         String      @default("submitted")
+  request_key   String      @unique
+  created_at    DateTime    @default(now()) @db.Timestamptz(6)
+  insured       insured     @relation(fields: [policy, party], references: [policy, party], onDelete: NoAction, onUpdate: NoAction)
+  policies      policies    @relation(fields: [policy, product], references: [id, product], onDelete: NoAction, onUpdate: NoAction)
+  coverage      coverage    @relation(fields: [product, coverage_code], references: [product, code], onDelete: NoAction, onUpdate: NoAction)
+  decisions     decisions[]
+  documents     documents[]
+  payments      payments?
+
+  @@index([state, created_at], map: "claims_queue")
+  @@index([policy, loss_date], map: "policy_claims")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model coverage {
+  product      String
+  code         String
+  limit_amount Decimal  @db.Decimal(14, 2)
+  deductible   Decimal  @db.Decimal(14, 2)
+  claims       claims[]
+  products     products @relation(fields: [product], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([product, code])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model decisions {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claim      String   @db.Uuid
+  actor      String   @db.Uuid
+  approved   Boolean
+  reason     String
+  decided_at DateTime @default(now()) @db.Timestamptz(6)
+  parties    parties  @relation(fields: [actor], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  claims     claims   @relation(fields: [claim], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([claim, decided_at], map: "decision_history")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model documents {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claim            String            @db.Uuid
+  object_key       String            @unique
+  sha256           String
+  claims           claims            @relation(fields: [claim], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  evidence_reviews evidence_reviews?
+
+  @@unique([claim, sha256])
+}
+
+model insured {
+  policy   String   @db.Uuid
+  party    String   @db.Uuid
+  claims   claims[]
+  parties  parties  @relation(fields: [party], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  policies policies @relation(fields: [policy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([policy, party])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model parties {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  display_name String
+  accounts     accounts?
+  decisions    decisions[]
+  insured      insured[]
+  policies     policies[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payments {
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claim       String  @unique @db.Uuid
+  request_key String  @unique
+  amount      Decimal @db.Decimal(14, 2)
+  state       String
+  claims      claims  @relation(fields: [claim], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model policies {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  number      String        @unique
+  holder      String        @db.Uuid
+  product     String
+  starts      DateTime      @db.Date
+  ends        DateTime      @db.Date
+  status      String
+  assignments assignments[]
+  claims      claims[]
+  insured     insured[]
+  parties     parties       @relation(fields: [holder], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  products    products      @relation(fields: [product], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  premiums    premiums[]
+
+  @@unique([id, product])
+  @@index([holder, ends], map: "holder_dates")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model premiums {
+  policy       String   @db.Uuid
+  revision     Int
+  amount       Decimal  @db.Decimal(14, 2)
+  rule_version String
+  policies     policies @relation(fields: [policy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([policy, revision])
+}
+
+model products {
+  code     String     @id
+  name     String     @unique
+  active   Boolean    @default(true)
+  coverage coverage[]
+  policies policies[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model accounts {
+  id               String             @id @db.Uuid
+  email            String             @unique
+  role             String
+  password_hash    String
+  enabled          Boolean            @default(true)
+  parties          parties            @relation(fields: [id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignments      assignments[]
+  evidence_reviews evidence_reviews[]
+  sessions         sessions[]
+}
+
+model assignments {
+  policy   String   @db.Uuid
+  staff    String   @db.Uuid
+  policies policies @relation(fields: [policy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  accounts accounts @relation(fields: [staff], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([policy, staff])
+}
+
+model evidence_reviews {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  document    String    @unique @db.Uuid
+  reviewer    String    @db.Uuid
+  reviewed_at DateTime  @default(now()) @db.Timestamptz(6)
+  documents   documents @relation(fields: [document], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  accounts    accounts  @relation(fields: [reviewer], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model sessions {
+  id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account  String   @db.Uuid
+  digest   String   @unique
+  expires  DateTime @db.Timestamptz(6)
+  revoked  Boolean  @default(false)
+  accounts accounts @relation(fields: [account], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([account, expires], map: "session_owner")
+}
