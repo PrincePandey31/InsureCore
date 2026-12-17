@@ -20,7 +20,7 @@ jobs:
           sed -e "s/DB_PLACEHOLDER/$(openssl rand -hex 24)/g" -e "s/CACHE_PLACEHOLDER/$(openssl rand -hex 24)/g" .env.example > .env
           docker compose up -d --wait --wait-timeout 120
       - run: npm ci && python -m pip install -r requirements.txt
-      - run: npm run db:generate && npm run db:deploy && npm run db:seed && npm run demo
+      - run: npm run db:generate && npm run db:deploy && npm run db:seed && npm run demo && npm run demo:analytics
       - run: npm run typecheck && npm test && npm run test:db
       - run: npm run build
       - name: Verify local application and access controls
@@ -33,5 +33,6 @@ jobs:
           npm run verify
           npm run verify:access
           npm run verify:lifecycle
+          npm run verify:rating
       - if: always()
         run: docker compose down

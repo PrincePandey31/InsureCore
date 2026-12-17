@@ -2,6 +2,7 @@ import express, { type Response } from "express";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
+import { rateQuote } from "./python-services.js";
 
 type User = { id: string; role: string };
 type Db = PoolClient;
@@ -161,27 +162,27 @@ async function createQuote(
   }
   const terms = await row(
     c,
-    `SELECT c.*,round(c.limit_amount*0.02,2) AS premium
+    `SELECT c.*,current_date::text AS as_of
  FROM coverage c JOIN products p ON p.code=c.product AND p.active
  WHERE c.product=$1 AND c.code=$2`,
     [b.product, b.coverage_code],
   );
   check(terms, 400, "Coverage unavailable");
-  check(
-    await row(
-      c,
-      "SELECT 1 WHERE $1::date BETWEEN current_date AND current_date+730",
-      [b.starts],
-    ),
-    400,
-    "Start date out of range",
-  );
+  const rated = await rateQuote({
+    product: b.product,
+    coverage_code: b.coverage_code,
+    limit: terms.limit_amount,
+    deductible: terms.deductible,
+    starts: b.starts,
+    as_of: terms.as_of,
+  });
+  check(rated.eligible, 400, "Rating ineligible: " + rated.reasons.join(", "));
   const agent = u.role === "agent" ? u.id : await employee(c, "agent", holder);
   const underwriter = await employee(c, "underwriter", holder);
   return row(
     c,
-    `INSERT INTO quotes(holder,agent,underwriter,product,coverage_code,starts,ends,limit_amount,deductible,premium,rule_version,renewal_of,requester,request_key)
- VALUES($1,$2,$3,$4,$5,$6::date,($6::date+interval '1 year'-interval '1 day')::date,$7,$8,$9,'sandbox-rate-v1',$10,$11,$12)
+    `INSERT INTO quotes(holder,agent,underwriter,product,coverage_code,starts,ends,limit_amount,deductible,premium,rule_version,renewal_of,requester,request_key,rating_details)
+ VALUES($1,$2,$3,$4,$5,$6::date,($6::date+interval '1 year'-interval '1 day')::date,$7,$8,$9,$10,$11,$12,$13,$14)
  RETURNING *,starts::text AS start_date,ends::text AS end_date`,
     [
       holder,
@@ -192,10 +193,12 @@ async function createQuote(
       b.starts,
       terms.limit_amount,
       terms.deductible,
-      terms.premium,
+      rated.premium,
+      rated.rule_version,
       renewal,
       u.id,
       b.request_key,
+      JSON.stringify(rated.breakdown),
     ],
   );
 }
@@ -221,7 +224,7 @@ export function lifecycle(db: Pool) {
     res.json(
       (
         await db.query(
-          `SELECT q.id,q.product,q.coverage_code,q.starts::text AS start_date,q.ends::text AS end_date,q.premium,q.limit_amount,q.deductible,q.rule_version,q.state,q.reason,q.policy,(q.renewal_of IS NOT NULL) AS renewal FROM quotes q WHERE ${qScope} ORDER BY q.created_at DESC LIMIT 100`,
+          `SELECT q.id,q.product,q.coverage_code,q.starts::text AS start_date,q.ends::text AS end_date,q.premium,q.limit_amount,q.deductible,q.rule_version,q.rating_details,q.state,q.reason,q.policy,(q.renewal_of IS NOT NULL) AS renewal FROM quotes q WHERE ${qScope} ORDER BY q.created_at DESC LIMIT 100`,
           [u.id, u.role],
         )
       ).rows,

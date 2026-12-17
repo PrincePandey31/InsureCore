@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, type ReactNode } from "react";
 import Lifecycle from "./lifecycle";
+import { ClaimsAnalytics } from "./insights";
 type User = { role: string; email: string };
 type Row = {
   number: string;
@@ -198,6 +199,9 @@ export default function Workspace({ children }: { children: ReactNode }) {
             api={api}
             onChange={load}
           />
+        )}
+        {["admin", "claims"].includes(user.role) && (
+          <ClaimsAnalytics key={user.email} api={api} />
         )}
         {rows.some((row) => row.document) && (
           <h2 className="mt-8">Claim evidence</h2>

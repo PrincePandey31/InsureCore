@@ -39,6 +39,7 @@ model claims {
 
   @@index([state, created_at], map: "claims_queue")
   @@index([policy, loss_date], map: "policy_claims")
+  @@index([created_at], map: "claims_created")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -256,6 +257,7 @@ model quotes {
   requester                             String    @db.Uuid
   request_key                           String    @db.Uuid
   created_at                            DateTime  @default(now()) @db.Timestamptz(6)
+  rating_details                        Json?
   accounts_quotes_agentToaccounts       accounts  @relation("quotes_agentToaccounts", fields: [agent], references: [id], onDelete: NoAction, onUpdate: NoAction)
   accounts_quotes_holderToaccounts      accounts  @relation("quotes_holderToaccounts", fields: [holder], references: [id], onDelete: NoAction, onUpdate: NoAction)
   policies_quotes_policyTopolicies      policies? @relation("quotes_policyTopolicies", fields: [policy], references: [id], onDelete: NoAction, onUpdate: NoAction)

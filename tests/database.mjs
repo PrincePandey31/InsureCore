@@ -55,6 +55,25 @@ test("transactional insurance lifecycle and database protections", async (t) => 
         }
       });
     }
+    const quote = await id(
+      `INSERT INTO quotes(holder,agent,underwriter,product,coverage_code,starts,ends,limit_amount,deductible,premium,rule_version,requester,request_key,rating_details)
+       SELECT h.id,a.id,u.id,'AUTO','STANDARD','2026-01-01','2026-12-31',500000,5000,12375,'sandbox-rate-v2',h.id,$1,'{"annual_rate":"0.025"}'::jsonb
+       FROM accounts h CROSS JOIN accounts a CROSS JOIN accounts u
+       WHERE h.email='holder@insurecore.example' AND a.email='agent@insurecore.example' AND u.email='underwriter@insurecore.example'`,
+      [key],
+    );
+    await reject(
+      "immutable quote premium",
+      "UPDATE quotes SET premium=1 WHERE id=$1",
+      [quote],
+      "P0001",
+    );
+    await reject(
+      "immutable rating breakdown",
+      "UPDATE quotes SET rating_details='{}'::jsonb WHERE id=$1",
+      [quote],
+      "P0001",
+    );
     await reject("duplicate payout", pay, [claim, randomUUID()], "23505");
     await reject(
       "invalid dates",

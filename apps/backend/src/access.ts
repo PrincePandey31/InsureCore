@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Pool } from "pg";
 import { matches, randomToken, digest } from "./password.js";
 import { lifecycle } from "./policy.js";
+import { insights } from "./insights.js";
 
 const origins = ["http://127.0.0.1:3085", "http://localhost:3085"];
 const cookie = { httpOnly: true, sameSite: "strict" as const, path: "/api/v1" };
@@ -126,6 +127,7 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
     next();
   });
   router.use(lifecycle(db));
+  router.use(insights(db));
   router.get("/me", (_, res) => {
     res.json(res.locals.user);
   });

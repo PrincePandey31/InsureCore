@@ -1,0 +1,11 @@
+{
+  "version": "sandbox-rate-v2",
+  "maximum_advance_days": 730,
+  "deductible_discount_multiplier": "1.00",
+  "maximum_discount": "0.20",
+  "products": {
+    "AUTO": {"annual_rate": "0.025", "minimum_premium": "100.00", "minimum_limit": "1000.00", "maximum_limit": "10000000.00", "coverage_codes": ["STANDARD"]},
+    "HOME": {"annual_rate": "0.012", "minimum_premium": "100.00", "minimum_limit": "1000.00", "maximum_limit": "50000000.00", "coverage_codes": ["STANDARD"]},
+    "TRIP": {"annual_rate": "0.035", "minimum_premium": "50.00", "minimum_limit": "1000.00", "maximum_limit": "5000000.00", "coverage_codes": ["STANDARD"]}
+  }
+}

@@ -1,82 +1,73 @@
-# InsureCore · Phase 3
+# InsureCore · Phase 4
 
-Insurance quote, underwriting and policy lifecycle sandbox. This release extends Phases 1–2 and retains the existing database, users, generated passwords and login flows.
+A local insurance engineering sandbox with a Decimal-based premium engine, date eligibility and claim calculations, versioned pricing snapshots and claims analytics. This release builds on the existing role-based login, quotes, underwriting decisions, issuance, renewals and endorsements. Everything uses synthetic data and no external AI or LLM.
 
-## Windows installation
+## Upgrade on Windows
 
-Use Docker Desktop (Linux containers), Node.js 24, Python 3.12, Git and PowerShell. Stop the previous InsureCore development terminal using Ctrl+C. Extract the ZIP to a separate temporary directory.
+Use Node.js 24, Python 3.12, Git, PowerShell and Docker Desktop (Linux containers). Stop the previous InsureCore development terminal with Ctrl+C. Download and extract the new archive into its own staging directory.
 
 ```powershell
-$stage="P:\InsureCore-Phase3-$(New-Guid)"
-Expand-Archive "$HOME\Downloads\InsureCore-Phase-3.zip" -DestinationPath $stage
-powershell -NoProfile -ExecutionPolicy Bypass -File "$stage\Install-Phase3.ps1" -Destination "P:\InsureCore"
+$stage="P:\InsureCore-Phase4-$(New-Guid)"
+Expand-Archive "$HOME\Downloads\InsureCore-Phase-4.zip" -DestinationPath $stage
+powershell -NoProfile -ExecutionPolicy Bypass -File "$stage\Install-Phase4.ps1" -Destination "P:\InsureCore"
 ```
 
-The upgrade accepts Phase 1 or 2 source files and does not overwrite unrelated local files. It verifies source hashes and checks for conflicting local edits before copying. It preserves .env, .local and the database volume. If setup is interrupted by a download problem, resume from P:\InsureCore with scripts\setup-phase3.ps1.
+The installer accepts original Phase 1–3 files. It checks source hashes and aborts before copying if replaced files have conflicting local edits. Existing .env, locally generated credentials and PostgreSQL volume are preserved. Migration 004 adds a nullable rating breakdown (legacy quotes keep their prices), immutable quote pricing protection and a claim timestamp index. The installer seeds one additional synthetic policy and four claims only once. Two historical decisions are included to demonstrate processing-time metrics.
+
+If dependency downloads are interrupted after source copying, resume setup:
+
+```powershell
+Set-Location P:\InsureCore
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-phase4.ps1
+```
+
+Start and retrieve the existing demo login credentials:
 
 ```powershell
 Set-Location P:\InsureCore
 Get-Content .\.local\demo.json -Raw | ConvertFrom-Json | Format-Table email,password
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-phase3.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-phase4.ps1
 ```
 
-Website http://127.0.0.1:3085. Keep the terminal running. Demo accounts use individually generated passwords. Never commit .local or .env.
+Open http://127.0.0.1:3085. Keep the terminal running. Never commit .env or .local.
 
-## Use the application
+## Demonstration
 
-1. Sign in as holder@insurecore.example. Open Quotes. Select a product and start date and submit.
-2. Sign out and sign in as underwriter@insurecore.example. Open Quotes and review. Approve or reject with a reason.
-3. Sign in as holder or the assigned agent, open Quotes and select Issue policy on an approved quote. The resulting policy appears in Policies.
-4. From Policies, request a renewal. Review and approve the new renewal quote as underwriter, then issue as holder or agent. The new term starts the day after the old term ends.
-5. From Policies, select Change deductible on an issued policy. Select a future date inside the policy term, a different nonnegative deductible below the limit, and a reason. Underwriters can approve or reject from Endorsements. Approved changes appear in coverage history. The old terms are retained and the new deductible applies on its effective date.
-6. Claims and finance staff can view assigned policy summaries. Existing evidence privacy and administrative audit functions remain available. The seven seeded logins and roles are described in docs/phase2.md.
+1. Sign in as holder or agent and request a quote. Expand Pricing breakdown on the resulting quote. The server uses the PostgreSQL catalogue, not user-provided prices, and calls the Python rating service. Each quote saves a priced snapshot and its rule version.
+2. Sign in as underwriter, approve the quote with a reason, then sign in as holder or assigned agent and issue it. Earlier prices are unchanged. For renewal the same rating flow applies to a new quote.
+3. As holder or assigned claims officer, open Policies and expand Calculate claim estimate. Select the synthetic policy IC-ANALYTICS-1, use today's date and a loss amount of 14500.25. The expected estimate is 4500.25. Change the date to before start, or a future date, to see eligibility reasons. This read-only preview does not create a claim or authorize a payout.
+4. As claims officer, open Claims analytics. Choose the date range and view volumes, average first-decision processing time and indicators with assigned claim references. Administrator sees only aggregate analytics. No other roles can use the claims analytics endpoint.
+5. Use the Phase 3 workflow for endorsements. Select a loss date before and after an approved effective date; the preview uses the dated coverage terms at the loss date. See docs/phase3.md for the prior insurance workflow.
 
-## Implementation
+## Rule and API details
 
-- PostgreSQL migration 003 adds quotes, dated policy coverage snapshots and endorsements. The migration backfills STANDARD snapshots for existing demo policies. The demo seeder creates snapshots when installing from scratch. The original migrations remain unchanged.
-- Scope is checked on every server operation. In the educational sandbox, new requests route to enabled staff, preferring staff already assigned to the holder. Agent quote creation is limited to customers with assigned policies. Underwriter approval is separate from issuance. Existing assignments are preserved.
-- Annual premium is a provisional demonstration rate of 2% of the catalogue coverage limit using PostgreSQL exact decimals. Rules are tagged sandbox-rate-v1. The configurable Python rating and eligibility engine is planned for Phase 4. The deductible endorsement intentionally changes only the deductible and does not reprice premiums at this stage.
-- One transaction inserts an issued policy, insured party, premium, coverage terms, staff assignments and the quote link. A locked quote prevents simultaneous duplicate issuance. Request keys are scoped to requester and reused with identical inputs. One pending/approved/issued renewal per predecessor and one pending endorsement per policy are allowed. Approval of an endorsement appends a dated immutable terms row.
-- Renewals create a new policy record and retain the original. Issued policy status is recorded, displayed dates determine its term; expiry automation, broader eligibility rules and claims integration are later work. No real insurance decisions, payments or coverage guarantees are made.
-- Audit triggers use the authenticated account actor for transactional changes. The Phase 2 limitations on local HTTP and database owner permissions remain. Do not deploy this release publicly.
-
-## API summary
-
-Authenticated paths below use /api/v1 prefix. Mutations use POST with the X-InsureCore: 1 header, JSON body and approved local Origin. UUIDs identify records. Dates use YYYY-MM-DD.
-
-| Method and path | Purpose |
-|---|---|
-| GET /products | Public product catalogue |
-| GET /customers | Agent's assigned customers |
-| GET /quotes | Scoped quotes |
-| POST /quotes | product, coverage_code, starts, request_key; holder required for agent |
-| POST /quotes/{id}/decision | Assigned underwriter, approve boolean, reason |
-| POST /quotes/{id}/issue | Approved quote, empty JSON object |
-| GET /policies | Scoped policies and dated terms |
-| POST /policies/{id}/renew | request_key |
-| GET /endorsements | Scoped endorsement history |
-| POST /policies/{id}/endorsements | effective, deductible (decimal string), reason, request_key |
-| POST /endorsements/{id}/decision | Assigned underwriter, approve boolean, reason |
-
-Invalid inputs return 400, authentication 401, role denial 403, inaccessible records 404 and invalid transitions or duplicates 409. List results have a bounded size for this sandbox.
+The reviewed versioned configuration is services/rules/sandbox-rate-v2.json. Rates are synthetic assumptions. See docs/phase4-engine.md for formulas, versioning, API examples and privacy boundaries.
 
 ## Verification
 
-From a second terminal run
+In a second PowerShell terminal:
 
 ```powershell
 Set-Location P:\InsureCore
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-phase3.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-phase4.ps1
 ```
 
-This runs the original health and access checks, then exercises quote creation, denial, review, concurrency, issue, renewal, endorsement and audit. It creates additional synthetic test policies and audit events intentionally. Repeating it creates more synthetic records. Run against the local demo database only. If rate-limited, wait a minute. Test logs in docs/phase3-results.txt record the reference run.
+This runs health checks, Phase 2 and Phase 3 regressions and Phase 4 HTTP verification. It creates additional demo quotes, policies and review events. Use the local demo database only. Expected final line: 34 rating and analytics HTTP checks passed. Wait one minute if rate limited. Unit and database checks also run during setup.
+
+For the local correctness benchmark:
+
+```powershell
+.\.venv\Scripts\python.exe -m services.benchmark
+```
+
+See docs/phase4-results.txt for the reference test run. The reference environment uses local PostgreSQL and Redis processes rather than Windows Docker Desktop. GitHub Actions and interactive browser validation on the learner's machine are still required.
 
 ## Git
 
 ```powershell
 git add .gitignore .env.example .github apps services prisma scripts tests docs README.md compose.yaml package.json package-lock.json requirements.txt tsconfig.json
 git diff --cached --stat
-git commit -m "Implement insurance quote underwriting policy issuance renewals and endorsements"
+git commit -m "Integrate versioned Python insurance rating eligibility and claims analytics"
 ```
 
-See docs/assessments.md for change governance. Assessment 02 is partially delivered here; claims, appeal and settlement APIs arrive in Phase 5. GitHub push, CI run and cloud hosting remain the learner's environment checks.
+Do not expose the application publicly in this phase. The local Python service endpoints are loopback-only, and authorization is enforced in Express. The Phase 5 scope covers actual claim filing, workflow, evidence and settlement; this release adds only the preview and reporting functionality.

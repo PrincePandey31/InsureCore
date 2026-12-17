@@ -79,7 +79,7 @@ await call(agent, "quotes", 404, {
 await call(holder, "quotes", 403, { ...req, holder: secondId });
 const q = (await call(agent, "quotes", 200, { ...req, holder: customer.id }))
   .data;
-assert.equal(q.premium, "10000.00");
+assert.equal(q.premium, "12375.00");
 assert.equal(
   (await call(agent, "quotes", 200, { ...req, holder: customer.id })).data.id,
   q.id,

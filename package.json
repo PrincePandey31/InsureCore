@@ -17,7 +17,10 @@
     "verify": "node scripts/verify.mjs",
     "demo": "node --env-file=.env --import tsx scripts/demo.mjs",
     "verify:access": "node scripts/access.mjs",
-    "verify:lifecycle": "node scripts/lifecycle.mjs"
+    "verify:lifecycle": "node scripts/lifecycle.mjs",
+    "demo:analytics": "node --env-file=.env --import tsx scripts/seed-analytics.mjs",
+    "verify:rating": "node scripts/rating.mjs",
+    "benchmark": "python -m services.benchmark"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

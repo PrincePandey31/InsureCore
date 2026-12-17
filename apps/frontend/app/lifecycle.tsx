@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import { ClaimPreview } from "./insights";
 type Fetcher = (path: string, options?: RequestInit) => Promise<Response>;
 type Coverage = {
   code: string;
@@ -13,6 +14,13 @@ type Quote = {
   start_date: string;
   end_date: string;
   premium: string;
+  rule_version: string;
+  rating_details: {
+    annual_rate: string;
+    base_premium: string;
+    discount_amount: string;
+    minimum_applied: boolean;
+  } | null;
   reason: string | null;
   limit_amount: string;
   deductible: string;
@@ -27,6 +35,7 @@ type Policy = {
   status: string;
   deductible: string | null;
   limit_amount: string | null;
+  coverage_code: string | null;
   terms: { effective: string; deductible: string }[];
 };
 type Endorsement = {
@@ -218,8 +227,8 @@ export default function Lifecycle({
                 </button>
               </form>
               <p className="mt-2">
-                Sandbox annual premium uses a provisional 2% rate. Underwriting
-                approval is required.
+                The Python engine calculates an annual sandbox premium using the
+                product rule and deductible. Underwriting approval is required.
               </p>
             </article>
           )}
@@ -237,6 +246,23 @@ export default function Lifecycle({
                     {q.start_date} – {q.end_date} · Limit{" "}
                     {money(q.limit_amount)} · Deductible {money(q.deductible)}
                   </p>
+                  <p>Rule {q.rule_version}</p>
+                  {q.rating_details && (
+                    <details className="insight-details">
+                      <summary>Pricing breakdown</summary>
+                      <p>
+                        Base {money(q.rating_details.base_premium)} · Deductible
+                        discount {money(q.rating_details.discount_amount)}
+                      </p>
+                      <p>
+                        Annual rate {Number(q.rating_details.annual_rate) * 100}
+                        %
+                        {q.rating_details.minimum_applied
+                          ? " · Minimum premium applied"
+                          : ""}
+                      </p>
+                    </details>
+                  )}
                   {q.reason && <p>Decision: {q.reason}</p>}
                 </div>
                 {q.state === "approved" && submitter && (
@@ -332,6 +358,13 @@ export default function Lifecycle({
                   </>
                 )}
               </div>
+              {["holder", "claims"].includes(role) && p.coverage_code && (
+                <ClaimPreview
+                  api={api}
+                  id={p.id}
+                  coverageCode={p.coverage_code}
+                />
+              )}
               {p.terms.length > 1 && (
                 <div className="mt-4">
                   <b>Coverage history</b>
