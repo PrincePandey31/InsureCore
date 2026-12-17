@@ -150,9 +150,36 @@ export function ClaimsAnalytics({ api }: { api: Fetcher }) {
   useEffect(() => {
     void refresh();
   }, []);
+  function exportReport() {
+    if (!report) return;
+    const rows: (string | number)[][] = [
+      ["Metric", "Group", "Value"],
+      ["Date range", "From", report.from],
+      ["Date range", "Through", report.to],
+      ["Scope", "Portfolio", report.scope],
+      ["Summary", "Claim volume", report.total],
+      ["Summary", "Reported INR", report.total_reported],
+      ["Summary", "Decided", report.decided_count],
+      ["Summary", "Average first decision hours", report.average_first_decision_hours ?? ""],
+      ["Summary", "Flagged claims", report.flagged_count],
+    ];
+    for (const [group, values] of [["State", report.by_state], ["Product", report.by_product], ["Indicator", report.indicator_counts]] as const)
+      for (const [key, value] of Object.entries(values)) rows.push([group, key, value]);
+    const escape = (cell: string | number) => {
+      const value = String(cell);
+      return '"' + (/^[=+@\-\t\r\n]/.test(value) ? "'" + value : value).replaceAll('"', '""') + '"';
+    };
+    const csv = rows.map(row => row.map(escape).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+    const a = document.createElement("a");
+    a.href=url;
+    a.download="insurecore-claims-"+report.from+"-"+report.to+".csv";
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   return (
     <section className="lifecycle analytics">
-      <h2>Claims analytics</h2>
+      <div className="section-heading"><h2>Claims analytics</h2><button onClick={exportReport} disabled={!report||busy}>Export aggregate CSV</button></div>
       <form
         className="lifecycle-form mt-4"
         onSubmit={(e) => {

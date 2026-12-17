@@ -1,0 +1,59 @@
+InsureCore Phase 6 reference verification — 2026-12-17
+Environment: Linux, local PostgreSQL/Redis, Chromium; synthetic records only.
+PASS TypeScript backend and frontend type checking
+PASS Vitest: 18 tests, 4 files
+PASS Python: 42 tests (two third-party deprecation warnings)
+PASS Next.js production build
+PASS database: 14 tests, five migrations on fresh PostgreSQL
+PASS health and readiness 8181
+PASS health and readiness 8182
+PASS health and readiness 5085
+PASS dashboard, proxy and three seeded products
+PASS role and record scope holder
+PASS role and record scope second
+PASS role and record scope agent
+PASS role and record scope underwriter
+PASS role and record scope claims
+PASS role and record scope finance
+PASS role and record scope admin
+PASS evidence privacy, review and audit
+PASS token rotation and revocation.
+56 HTTP checks passed.
+PASS quote pricing, scope, approval and concurrent issuance
+PASS endorsement scope, dates, approvals and historical terms
+PASS rejection, renewal and audited lifecycle
+61 lifecycle HTTP checks passed.
+PASS authoritative Python rates and persisted rule breakdown
+PASS claim preview authorization, date eligibility, deductible and capped estimate
+PASS claim volumes, processing time, review indicators and scoped privacy
+34 rating and analytics HTTP checks passed.
+PASS submission, eligibility, duplicate prevention, scope and identity mock
+PASS protected evidence, completeness, review, rejection and independent appeal decision
+PASS settlement concurrency, signed callbacks, failure retry and replay prevention
+PASS email/SMS sandbox retry and audit
+82 claims and integration HTTP checks passed.
+PASS dashboard role and scope holder
+PASS dashboard role and scope second
+PASS dashboard role and scope agent
+PASS dashboard role and scope underwriter
+PASS dashboard role and scope claims
+PASS dashboard role and scope finance
+PASS dashboard role and scope admin
+PASS anonymous dashboard denied; seven scoped dashboard sessions
+PASS browser dashboard holder
+PASS policy search, role navigation, mobile layout and logout
+PASS browser dashboard agent
+PASS browser dashboard underwriter
+PASS browser dashboard agent
+PASS browser agent quote, underwriting approval and policy issuance
+PASS browser dashboard holder
+PASS browser dashboard claims
+PASS browser claim, identity, evidence upload and officer approval
+PASS browser dashboard finance
+PASS browser simulated settlement and status filter
+PASS browser dashboard admin
+PASS browser aggregate CSV export, admin reporting, audit, notification and health navigation
+PASS Phase 6 desktop/mobile browser workflow
+Reference screenshots: docs/screenshots/overview-desktop.png, overview-mobile.png, admin-overview.png.
+Windows Docker and hosted CI not executed in this environment.
+PASS PowerShell syntax and installer copy-only upgrades from Phases 1–5; repeated installation and local environment/credential preservation.

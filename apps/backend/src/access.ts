@@ -8,6 +8,7 @@ import { matches, randomToken, digest } from "./password.js";
 import { lifecycle } from "./policy.js";
 import { insights } from "./insights.js";
 import { claimsWorkflow } from "./claims.js";
+import {dashboard} from "./dashboard.js";
 import { createHash } from "node:crypto";
 
 const origins = ["http://127.0.0.1:3085", "http://localhost:3085"];
@@ -131,6 +132,7 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
   router.use(lifecycle(db));
   router.use(insights(db));
   router.use(claimsWorkflow(db));
+  router.use(dashboard(db));
   router.get("/me", (_, res) => {
     res.json(res.locals.user);
   });

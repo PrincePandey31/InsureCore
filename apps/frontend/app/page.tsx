@@ -47,11 +47,10 @@ function Dashboard() {
   const ready = Object.values(checks).filter(Boolean).length;
   return (
     <>
-      <main>
+      <section className="system-content">
         <div className="flex flex-wrap justify-between items-center gap-4">
           <div>
-            <small>OPERATIONS &nbsp; / &nbsp; PHASE 05</small>
-            <h1>System overview</h1>
+            <h2>System overview</h2>
           </div>
           <button
             onClick={() => {
@@ -127,7 +126,7 @@ function Dashboard() {
             ))}
           </div>
         )}
-      </main>
+      </section>
     </>
   );
 }

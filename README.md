@@ -1,72 +1,99 @@
-# InsureCore · Phase 5
+# InsureCore · Phase 6
 
-A local educational insurance workspace. This release adds a transactionally enforced claim workflow, protected evidence, synthetic identity checks, independent appeal review, a signed payment sandbox and mock email/SMS delivery. No real claims, identity documents, payments, or messages are processed.
+InsureCore is a local, full-stack insurance operations assessment platform. Phase 6 delivers a responsive, role-specific workspace for the six roles, data-driven portfolio metrics, visual status summaries, searchable records, status filtering, pagination, and aggregate CSV reporting. The existing policy lifecycle, underwriting, claim, evidence, appeal and settlement workflows remain enforced by the backend.
+
+**Synthetic assessment environment:** no real documents, identity data, insurance sales, bank transfers or notifications. No Ollama or external API keys are required.
 
 ## Windows installation
 
-Use Node.js 24, Python 3.12, Git, PowerShell and Docker Desktop (Linux containers). Stop the previous development terminal with Ctrl+C. Download and extract the ZIP to a separate directory.
+Use Node.js 24, Python 3.12, Git, PowerShell, Docker Desktop (Linux containers) and a locally installed Chrome or Edge browser for the browser verifier. Stop the previous development terminal with Ctrl+C. Download the ZIP into Downloads and extract it into a separate staging directory:
 
 ```powershell
-$stage="P:\InsureCore-Phase5-$(New-Guid)"
-Expand-Archive "$HOME\Downloads\InsureCore-Phase-5.zip" -DestinationPath $stage
-powershell -NoProfile -ExecutionPolicy Bypass -File "$stage\Install-Phase5.ps1" -Destination "P:\InsureCore"
+$stage="P:\InsureCore-Phase6-$(New-Guid)"
+Expand-Archive "$HOME\Downloads\InsureCore-Phase-6.zip" -DestinationPath $stage
+powershell -NoProfile -ExecutionPolicy Bypass -File "$stage\Install-Phase6.ps1" -Destination "P:\InsureCore"
 ```
 
-The installer accepts original Phase 1–4 files, checks hashes, and copies missing/upgraded source files. It preserves .env, .local and the database volume. Conflicts in changed files stop copying for manual review. Migration 005 adds managed claim details, evidence object storage, identity and appeal history, idempotency ledger, payment events, notifications and state constraints. Existing claims remain visible as read-only historical fixtures in the new claims workspace. No old data is removed.
-
-Resume an interrupted setup after the files are copied:
+The installer checks source hashes against original Phases 1–5, preserves .env, .local and the database volume, and stops before copying if a changed file needs manual merging. There is no Phase 6 schema migration; all five existing migrations remain in place. If dependency installation is interrupted, resume:
 
 ```powershell
 Set-Location P:\InsureCore
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-phase5.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-phase6.ps1
 ```
 
-Start the application:
+Start the application and keep the terminal open:
 
 ```powershell
 Set-Location P:\InsureCore
 Get-Content .\.local\demo.json -Raw | ConvertFrom-Json | Format-Table email,password
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-phase5.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-phase6.ps1
 ```
 
-Open http://127.0.0.1:3085. Keep the terminal open. Only use synthetic information. Do not publish .local or .env.
+Open http://127.0.0.1:3085. Passwords are generated locally and preserved across upgrades. Never commit .local or .env.
 
-## Manual demonstration
+## Six workspaces
 
-1. Sign in as holder@insurecore.example. In My claims, select an assigned policy with today's date inside its term (for example IC-ANALYTICS-1), report a synthetic loss, and submit. The estimate is calculated using the Python engine from the policy terms at the loss date. Use one managed claim per policy, coverage and loss date. If that incident already exists, use another valid date or issue a separate demo policy.
-2. In the new claim, verify synthetic identity. Simulate a mismatch first if desired. Upload a synthetic TXT, PDF, PNG or JPEG file up to 1 MiB. For example create a note using the command below (save outside the Git project). The system accepts at most five distinct files per managed claim.
-3. Sign out and sign in as claims@insurecore.example. Open the claim, download the evidence, mark it reviewed and start review. Approve or reject with a reason. An approval requires verified identity, at least one evidence file, all evidence reviewed and a positive stored estimate. A rejection records a reason.
-4. To demonstrate an appeal, reject a reviewed claim, sign in as holder and submit an appeal reason. Sign in as underwriter@insurecore.example to review the appeal and approve or reject. A claims officer cannot decide the appeal. A single appeal is permitted.
-5. As finance@insurecore.example, open an approved claim, create a settlement and simulate failed payment. Retry the settlement to increment its attempt. Simulate success to mark the claim settled. No external funds are transferred.
-6. As admin@insurecore.example, open Notification sandbox. Simulate a failed email or SMS delivery and retry it with success. Check the activity and analytics panels. No real notifications are sent.
+| Demo account | Role | Available workspace |
+|---|---|---|
+| holder@insurecore.example | Policyholder | Overview, My policies, My quotes, Endorsements, My claims, Evidence archive |
+| agent@insurecore.example | Insurance agent | Overview, Customer quotes, Assigned policies, Endorsements |
+| underwriter@insurecore.example | Underwriter | Overview, Quote reviews, Endorsement reviews, Appeals, Assigned policies |
+| claims@insurecore.example | Claims officer | Overview, Claims queue, Assigned policies, Claims analytics, Evidence archive |
+| finance@insurecore.example | Finance officer | Overview, Settlements, Assigned policies |
+| admin@insurecore.example | Administrator | Overview, Claims reports, Notifications, Audit history, System health |
+
+The second synthetic holder (second@insurecore.example) exists for isolation testing. Sidebar navigation and primary actions depend on the signed-in role. Direct hash changes cannot reveal a prohibited view; API authorization remains the authoritative security boundary. Mobile navigation is available through the menu button.
+
+## Demonstration
+
+1. As the agent, create a quote for the assigned holder. The Python engine calculates a synthetic premium. The underwriter approves using a decision reason; the agent or holder issues the policy.
+2. As the holder, review the policy portfolio and use search or the status filter. File a claim with a valid loss date, amount and synthetic incident description.
+3. Verify synthetic identity and upload a TXT, PDF, PNG or JPEG file up to 1 MiB. Only synthetic data is permitted.
+4. As the claims officer, review evidence, start review and record an approve/reject decision. Approval requires verified identity, all evidence reviewed and a positive stored estimate. If rejected, the holder can appeal; the assigned underwriter independently decides the appeal.
+5. As the finance officer, open Settlements, create a settlement from an approved claim and simulate success or failure. Failed settlements can be retried. To see paid claims, change the status filter to Settled.
+6. As the administrator, view aggregate claims reporting and export the selected date range as CSV. Check notifications, audit history and System health. Notification delivery remains mocked.
 
 ```powershell
-Set-Content -Path "$HOME\Downloads\synthetic-incident.txt" -Value "Synthetic assessment evidence only" -Encoding UTF8
+Set-Content "$HOME\Downloads\synthetic-incident.txt" "Synthetic assessment evidence only" -Encoding UTF8
 ```
 
-## Verify
+## Verification
 
-In a second terminal run:
+Run in a second terminal with the project running:
 
 ```powershell
 Set-Location P:\InsureCore
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-phase5.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-phase6.ps1
 ```
 
-The script exercises all previous regressions plus the claims and integration workflow, including concurrent approval and settlement requests, evidence privacy, identity mismatch, rejection, appeal, signature tampering, replay and retry. It creates additional synthetic policies, claims, payment events and notifications. Use only the local demo database. Wait one minute if repeated sign-ins trigger the rate limit. The expected final line is 82 claims and integration HTTP checks passed.
+This runs service readiness, access control, lifecycle, rating, claims and integration regression checks; then verifies role dashboard metrics and a real Chromium desktop/mobile browser flow. It creates additional synthetic records. Use only the demo database. Wait one minute between repeated verification runs if rate limiting occurs.
 
-The original API, Python and database tests run during setup. The reference output is in docs/phase5-results.txt. Local Linux PostgreSQL and Redis processes were used for verification; full Windows Docker installation, GitHub-hosted Actions and manual browser clicks still require learner verification.
+Browser detection checks Edge/Chrome on Windows and Chrome/Chromium on Linux. If detection fails, specify the executable:
 
-## Architecture and API
+```powershell
+$env:INSURECORE_BROWSER_PATH="C:\Program Files\Google\Chrome\Application\chrome.exe"
+npm.cmd run verify:browser
+```
 
-See docs/phase5-workflow.md for transitions, authorization, integration contracts and limitations. Prior documents are preserved at docs/phase1.md through docs/phase4.md. The system remains loopback-only. Evidence is stored in a transactionally linked PostgreSQL bytea object store, with file type checks, size limits and SHA-256 verification. The payment, identity, email and SMS integrations are deliberately local sandbox adapters and do not require vendor accounts. No malware scanning, real identity or external payment provider is integrated.
+The browser verifier stores synthetic screenshots in .local/phase6-evidence (gitignored). It does not download a bundled browser. Unit, Python and DB checks run in setup. Reference results appear in docs/phase6-results.txt.
+
+## Architecture
+
+- Next.js / React and TypeScript frontend on 3085
+- Express API on 5085, same-origin frontend proxy
+- FastAPI rating engine on 8181 and claims analytics on 8182
+- PostgreSQL and Redis on Docker loopback ports 55485 and 56385
+- Prisma migration history, scoped SQL queries, audit history and signed sandbox adapters
+
+See docs/phase6-dashboard.md for dashboard contracts and limits. Phases 1–5 are documented in docs/phase1.md through docs/phase5.md and their detailed workflow files.
 
 ## Git
 
 ```powershell
 git add .gitignore .env.example .github apps services prisma scripts tests docs README.md compose.yaml package.json package-lock.json requirements.txt tsconfig.json
 git diff --cached --stat
-git commit -m "Implement secure claims workflow appeals evidence and signed settlement sandbox"
+git commit -m "Build responsive role dashboards search filtering and aggregate reports"
+git push
 ```
 
-Phase 6 will consolidate and improve the six role-based dashboards. Deployment security and remote monitoring remain later work.
+If no remote is configured, create the InsureCore repository on GitHub and add your remote first. Phase 7 will strengthen deployment, quality gates, security and operational verification.

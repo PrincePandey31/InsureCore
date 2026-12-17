@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import { ClaimPreview } from "./insights";
+import {SearchFilter,Pager,PAGE_SIZE} from "./records-tools";
+import {matchRecord} from "./navigation";
 type Fetcher = (path: string, options?: RequestInit) => Promise<Response>;
 type Coverage = {
   code: string;
@@ -71,18 +73,21 @@ export default function Lifecycle({
   role,
   api,
   onChange,
+  section,
 }: {
   role: string;
   api: Fetcher;
   onChange: () => Promise<void>;
+  section:"policies"|"quotes"|"endorsements";
 }) {
   const [quotes, setQuotes] = useState<Quote[]>([]),
     [policies, setPolicies] = useState<Policy[]>([]),
     [endorsements, setEndorsements] = useState<Endorsement[]>([]);
   const [products, setProducts] = useState<Coverage[]>([]),
     [customers, setCustomers] = useState<{ id: string; email: string }[]>([]);
-  const [tab, setTab] = useState("policies"),
-    [busy, setBusy] = useState(true),
+  const tab=section;
+  const [query,setQuery]=useState(""),[filter,setFilter]=useState("all"),[page,setPage]=useState(0);
+  const [busy, setBusy] = useState(true),
     [message, setMessage] = useState("");
   const [active, setActive] = useState<string | null>(null),
     [reason, setReason] = useState("");
@@ -147,29 +152,21 @@ export default function Lifecycle({
     const data = Object.fromEntries(new FormData(e.currentTarget));
     void run(() => change(path, convert(data)));
   }
+  const filteredQuotes=quotes.filter(q=>(filter==="all"||q.state===filter)&&matchRecord(query,q.id,q.product,q.state,q.rule_version));
+  const filteredPolicies=policies.filter(p=>(filter==="all"||p.status===filter)&&matchRecord(query,p.number,p.product,p.status));
+  const filteredEndorsements=endorsements.filter(e=>(filter==="all"||e.state===filter)&&matchRecord(query,e.number,e.reason,e.state));
+  const count=tab==="quotes"?filteredQuotes.length:tab==="policies"?filteredPolicies.length:filteredEndorsements.length
+  const loaded=tab==="quotes"?quotes.length:tab==="policies"?policies.length:endorsements.length
+  const offset=Math.min(page,Math.max(0,Math.ceil(count/PAGE_SIZE)-1))*PAGE_SIZE;
   return (
     <section className="lifecycle">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto">Insurance policies</h2>
+        <h2 className="mr-auto">{tab==="policies"?"Policy portfolio":tab==="quotes"?"Quote management":"Endorsement management"}</h2>
         <button disabled={busy} onClick={() => void run(load)}>
           Refresh
         </button>
       </div>
-      <nav className="lifecycle-nav" aria-label="Insurance sections">
-        {["policies", "quotes", "endorsements"].map((name) => (
-          <button
-            className={tab === name ? "selected" : ""}
-            key={name}
-            onClick={() => {
-              setTab(name);
-              setActive(null);
-              setReason("");
-            }}
-          >
-            {name[0].toUpperCase() + name.slice(1)}
-          </button>
-        ))}
-      </nav>
+      <SearchFilter query={query} onQuery={v=>{setQuery(v);setPage(0)}} filter={filter} onFilter={v=>{setFilter(v);setPage(0)}} options={tab==="quotes"?["pending","approved","rejected","issued"]:tab==="endorsements"?["pending","approved","rejected"]:["issued","cancelled","expired"]} placeholder={tab==="policies"?"Search policy or product":tab==="quotes"?"Search quote or product":"Search policy or reason"}/>
       {message && (
         <p role="status" className="mt-3">
           {message}
@@ -232,12 +229,12 @@ export default function Lifecycle({
               </p>
             </article>
           )}
-          {quotes.map((q) => (
-            <article key={q.id} className="mt-3">
+          {filteredQuotes.slice(offset,offset+PAGE_SIZE).map((q) => (
+            <article key={q.id} data-record-id={q.id} className="mt-3">
               <div className="flex flex-wrap gap-4 items-center">
                 <div className="mr-auto">
                   <small>
-                    {q.renewal ? "RENEWAL" : "NEW QUOTE"} · {q.state}
+                    {q.renewal ? "Renewal" : "New quote"} · <span className={"status-chip "+q.state}>{q.state}</span>
                   </small>
                   <h2>
                     {q.product} · {money(q.premium)}
@@ -317,17 +314,17 @@ export default function Lifecycle({
               )}
             </article>
           ))}
-          {!quotes.length && <p className="mt-3">No quotes yet.</p>}
+          {!filteredQuotes.length && <p className="mt-3">No matching quotes.</p>}
         </>
       )}
       {tab === "policies" && (
         <>
-          {policies.map((p) => (
-            <article key={p.id} className="mt-3">
+          {filteredPolicies.slice(offset,offset+PAGE_SIZE).map((p) => (
+            <article key={p.id} data-record-id={p.id} className="mt-3">
               <div className="flex flex-wrap items-center gap-3">
                 <div className="mr-auto">
                   <small>
-                    {p.product} · {p.status}
+                    {p.product} · <span className={"status-chip "+p.status}>{p.status}</span>
                   </small>
                   <h3 className="break-all">{p.number}</h3>
                   <p>
@@ -420,16 +417,16 @@ export default function Lifecycle({
               )}
             </article>
           ))}
-          {!policies.length && <p className="mt-3">No policies available.</p>}
+          {!filteredPolicies.length && <p className="mt-3">No policies available.</p>}
         </>
       )}
       {tab === "endorsements" && (
         <>
-          {endorsements.map((e) => (
+          {filteredEndorsements.slice(offset,offset+PAGE_SIZE).map((e) => (
             <article key={e.id} className="mt-3">
               <div className="flex flex-wrap gap-3 items-center">
                 <div className="mr-auto">
-                  <small>{e.state}</small>
+                  <span className={"status-chip "+e.state}>{e.state}</span>
                   <h3 className="break-all">{e.number}</h3>
                   <p>
                     Change deductible to {money(e.deductible)} effective{" "}
@@ -482,11 +479,12 @@ export default function Lifecycle({
               )}
             </article>
           ))}
-          {!endorsements.length && (
+          {!filteredEndorsements.length && (
             <p className="mt-3">No endorsement requests.</p>
           )}
         </>
       )}
+      <Pager page={page} count={count} loaded={loaded} onPage={setPage}/>
     </section>
   );
 }

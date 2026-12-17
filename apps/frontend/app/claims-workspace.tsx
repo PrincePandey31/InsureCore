@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect, type FormEvent } from "react";
 
+import {SearchFilter,Pager,PAGE_SIZE} from "./records-tools";
+import {matchRecord} from "./navigation";
 type Fetcher = (path: string, options?: RequestInit) => Promise<Response>;
 type Policy = {
   id: string;
@@ -72,7 +74,8 @@ export function ClaimsWorkspace({
     [claims, setClaims] = useState<Claim[]>([]);
   const [busy, setBusy] = useState(true),
     [message, setMessage] = useState(""),
-    [filter, setFilter] = useState("all");
+    [filter, setFilter] = useState(role==="underwriter"?"appealed":role==="finance"?"approved":"all");
+  const [query,setQuery]=useState(""),[page,setPage]=useState(0);
   const [active, setActive] = useState<string | null>(null),
     [reason, setReason] = useState("");
   async function load() {
@@ -177,7 +180,8 @@ export function ClaimsWorkspace({
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
   }
-  const visible = claims.filter((c) => filter === "all" || c.state === filter);
+  const visible = claims.filter((c) => (filter === "all" || c.state === filter)&&matchRecord(query,c.id,c.number,c.product,c.description,c.state,c.payment_state));
+  const offset=Math.min(page,Math.max(0,Math.ceil(visible.length/PAGE_SIZE)-1))*PAGE_SIZE;
   return (
     <section className="lifecycle">
       <div className="flex items-center gap-3 flex-wrap">
@@ -250,33 +254,14 @@ export function ClaimsWorkspace({
           </p>
         </article>
       )}
-      <div className="lifecycle-form mt-4">
-        <label>
-          Filter by status
-          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-            <option value="all">All claims</option>
-            {[
-              "submitted",
-              "review",
-              "approved",
-              "rejected",
-              "appealed",
-              "settled",
-            ].map((s) => (
-              <option value={s} key={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <SearchFilter query={query} onQuery={v=>{setQuery(v);setPage(0)}} filter={filter} onFilter={v=>{setFilter(v);setPage(0)}} options={["submitted","review","approved","rejected","appealed","settled"]} placeholder="Search claim, policy or product"/>
       {!visible.length && <p className="mt-4">No claims in this view.</p>}
-      {visible.map((c) => (
-        <article key={c.id} className="mt-3 claim-card">
+      {visible.slice(offset,offset+PAGE_SIZE).map((c) => (
+        <article key={c.id} data-record-id={c.id} className="mt-3 claim-card">
           <div className="flex items-start flex-wrap gap-3">
             <div className="mr-auto">
               <small>
-                {c.state.toUpperCase()} · {c.product}
+                <span className={"status-chip "+c.state}>{c.state}</span> · {c.product}
               </small>
               <h3 className="break-all">{c.number}</h3>
               <p>
@@ -527,11 +512,13 @@ export function ClaimsWorkspace({
           )}
         </article>
       ))}
+      <Pager page={page} count={visible.length} loaded={claims.length} onPage={setPage}/>
     </section>
   );
 }
 
 export function NotificationSandbox({ api }: { api: Fetcher }) {
+  const [query,setQuery]=useState(""),[filter,setFilter]=useState("all"),[page,setPage]=useState(0);
   const [items, setItems] = useState<Notification[]>([]),
     [busy, setBusy] = useState(true),
     [message, setMessage] = useState("");
@@ -552,6 +539,8 @@ export function NotificationSandbox({ api }: { api: Fetcher }) {
   useEffect(() => {
     void run(load);
   }, []);
+  const visible=items.filter(n=>(filter==="all"||n.state===filter)&&matchRecord(query,n.event,n.channel,n.claim,n.state));
+  const offset=Math.min(page,Math.max(0,Math.ceil(visible.length/PAGE_SIZE)-1))*PAGE_SIZE;
   return (
     <section className="lifecycle">
       <div className="flex gap-3 items-center">
@@ -562,8 +551,9 @@ export function NotificationSandbox({ api }: { api: Fetcher }) {
       </div>
       <p>Mock email and SMS deliveries. No real messages are sent.</p>
       {message && <p role="alert">{message}</p>}
+      <SearchFilter query={query} onQuery={v=>{setQuery(v);setPage(0)}} filter={filter} onFilter={v=>{setFilter(v);setPage(0)}} options={["pending","sent","failed"]} placeholder="Search event or channel"/>
       <article className="mt-3">
-        {items.map((n) => (
+        {visible.slice(offset,offset+PAGE_SIZE).map((n) => (
           <div className="indicator flex-wrap items-center" key={n.id}>
             <div>
               <b>
@@ -617,8 +607,9 @@ export function NotificationSandbox({ api }: { api: Fetcher }) {
             )}
           </div>
         ))}
-        {!items.length && <p>No notifications yet.</p>}
+        {!visible.length && <p>No notifications yet.</p>}
       </article>
+      <Pager page={page} count={visible.length} loaded={items.length} onPage={setPage}/>
     </section>
   );
 }

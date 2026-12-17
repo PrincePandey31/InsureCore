@@ -21,7 +21,9 @@
     "demo:analytics": "node --env-file=.env --import tsx scripts/seed-analytics.mjs",
     "verify:rating": "node scripts/rating.mjs",
     "benchmark": "python -m services.benchmark",
-    "verify:claims": "node scripts/claims.mjs"
+    "verify:claims": "node scripts/claims.mjs",
+    "verify:dashboard": "node scripts/dashboard.mjs",
+    "verify:browser": "node scripts/browser.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
@@ -37,6 +39,7 @@
     "cookie": "^1.1.1",
     "express": "^5.3.0",
     "jose": "^6.3.1",
+    "lucide-react": "^1.94.0",
     "next": "^16.5.2",
     "pg": "^8.23.1",
     "prisma": "^6.19.3",
@@ -49,5 +52,8 @@
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
   }
 }
