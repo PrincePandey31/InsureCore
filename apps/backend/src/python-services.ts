@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { serviceOrigin } from "./config.js";
 
 const decimal = z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/);
 const rating = z
@@ -55,12 +56,12 @@ const report = z.object({
 });
 
 async function post<T>(
-  port: number,
+  name: "engine" | "analytics",
   path: string,
   body: unknown,
   schema: z.ZodType<T>,
 ): Promise<T> {
-  const result = await fetch("http://127.0.0.1:" + port + path, {
+  const result = await fetch(serviceOrigin(name) + path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -70,8 +71,8 @@ async function post<T>(
   return schema.parse(await result.json());
 }
 export const rateQuote = (body: unknown) =>
-  post(8181, "/v1/rate", body, rating);
+  post("engine", "/v1/rate", body, rating);
 export const estimateClaim = (body: unknown) =>
-  post(8181, "/v1/claim-preview", body, claim);
+  post("engine", "/v1/claim-preview", body, claim);
 export const claimsReport = (body: unknown) =>
-  post(8182, "/v1/report", body, report);
+  post("analytics", "/v1/report", body, report);

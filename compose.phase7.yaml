@@ -1,0 +1,104 @@
+name: insurecore
+x-app: &app
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:rw,noexec,nosuid,nodev"]
+  stop_grace_period: 20s
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+x-health: &health
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 20s
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: insurecore
+      POSTGRES_USER: insure
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run setup first}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U insure -d insurecore"]
+      <<: *health
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server","--requirepass","${REDIS_PASSWORD:?Run setup first}","--save",""]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      <<: *health
+  engine:
+    <<: *app
+    image: insurecore-python:phase7
+    build: {context: ".", dockerfile: docker/python.Dockerfile}
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8181/ready',timeout=3).read()"]
+      <<: *health
+  analytics:
+    <<: *app
+    image: insurecore-python:phase7
+    build: {context: ".", dockerfile: docker/python.Dockerfile}
+    command: ["python","-m","uvicorn","services.analytics:app","--host","0.0.0.0","--port","8182","--limit-concurrency","64"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8182/ready',timeout=3).read()"]
+      <<: *health
+  api:
+    <<: *app
+    image: insurecore-api:phase7
+    build: {context: ".", dockerfile: docker/node.Dockerfile, target: api}
+    user: "${INSURECORE_UID:-1000}:${INSURECORE_GID:-1000}"
+    environment:
+      DATABASE_URL: postgresql://insure_runtime:${RUNTIME_DB_PASSWORD:?Run Phase 7 setup}@db:5432/insurecore
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      ENGINE_URL: http://engine:8181
+      ANALYTICS_URL: http://analytics:8182
+      INSURECORE_BIND_HOST: 0.0.0.0
+      INSURECORE_SIGNING_KEY_FILE: /run/insurecore/signing.key
+      INSURECORE_WEB_ORIGINS: ${INSURECORE_WEB_ORIGINS:-http://127.0.0.1:3085,http://localhost:3085}
+      INSURECORE_SECURE_COOKIES: ${INSURECORE_SECURE_COOKIES:-false}
+    volumes:
+      - type: bind
+        source: ./.local/signing.key
+        target: /run/insurecore/signing.key
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [edge, data]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      engine: {condition: service_healthy}
+      analytics: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:5085/ready',{signal:AbortSignal.timeout(4000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      <<: *health
+  web:
+    <<: *app
+    image: insurecore-web:phase7
+    build: {context: ".", dockerfile: docker/node.Dockerfile, target: web}
+    ports: ["127.0.0.1:3085:3085"]
+    networks: [edge]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3085/ready',{signal:AbortSignal.timeout(4000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      <<: *health
+volumes:
+  pgdata:
+networks:
+  edge:
+  data:
+    internal: true

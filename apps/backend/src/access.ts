@@ -1,7 +1,7 @@
 import express, { type Response } from "express";
 import { SignJWT, jwtVerify } from "jose";
 import { parse } from "cookie";
-import { readFileSync } from "node:fs";
+import { authConfig, readSigningKey, sessionClaims, tokenShape } from "./config.js";
 import { z } from "zod";
 import type { Pool } from "pg";
 import { matches, randomToken, digest } from "./password.js";
@@ -11,8 +11,6 @@ import { claimsWorkflow } from "./claims.js";
 import {dashboard} from "./dashboard.js";
 import { createHash } from "node:crypto";
 
-const origins = ["http://127.0.0.1:3085", "http://localhost:3085"];
-const cookie = { httpOnly: true, sameSite: "strict" as const, path: "/api/v1" };
 const sid = "ic_access",
   rid = "ic_refresh";
 const auth = z.strictObject({
@@ -26,11 +24,18 @@ const scope = `(p.holder=$1 AND $2::text='holder' OR $2::text IN ('agent','under
  (SELECT FROM assignments a WHERE a.policy=p.id AND a.staff=$1))`;
 export function access(db: Pool, limit: (key: string) => Promise<number>) {
   const router = express.Router();
-  const key = Buffer.from(
-    readFileSync(".local/signing.key", "utf8").trim(),
-    "hex",
-  );
-  if (key.length !== 32) throw Error("Invalid signing key");
+  const { origins, secure } = authConfig();
+  const key = readSigningKey();
+  const cookie = { httpOnly: true, secure, sameSite: "strict" as const, path: "/api/v1" };
+  async function verifiedSession(token: string | undefined) {
+    if (!token || token.length > 4096) return null;
+    const verified = await jwtVerify(token, key, {
+      algorithms: ["HS256"], issuer: "insurecore", audience: "api",
+      requiredClaims: ["sub", "sid", "iat", "exp"],
+    }).catch(() => null);
+    const parsed = sessionClaims.safeParse(verified?.payload);
+    return parsed.success ? parsed.data : null;
+  }
   async function issue(
     res: Response,
     id: string,
@@ -52,8 +57,8 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
   }
   router.use((req, res, next) => {
     if (
-      req.method === "POST" &&
-      (!origins.includes(req.get("origin") ?? "") ||
+      !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+      (!origins.has(req.get("origin") ?? "") ||
         req.get("x-insurecore") !== "1")
     )
       return fail(res, 403, "Origin rejected");
@@ -89,13 +94,14 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
   });
   router.post("/auth/refresh", async (req, res) => {
     const old = parse(req.headers.cookie ?? "")[rid];
-    if (!old) return fail(res);
+    if (!tokenShape.safeParse(old).success) return fail(res);
+    if ((await limit("refresh:" + req.ip)) > 120) return fail(res, 429, "Try again in one minute");
     const refresh = randomToken();
     const row = (
       await db.query(
         `UPDATE sessions s SET digest=$2 FROM accounts a WHERE a.id=s.account AND a.enabled
     AND s.digest=$1 AND NOT s.revoked AND s.expires>now() RETURNING s.id,s.account`,
-        [digest(old), digest(refresh)],
+        [digest(old!), digest(refresh)],
       )
     ).rows[0];
     if (!row) return fail(res);
@@ -103,26 +109,22 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
   });
   router.post("/auth/logout", async (req, res) => {
     const token = parse(req.headers.cookie ?? "")[rid];
-    if (token)
-      await db.query("UPDATE sessions SET revoked=true WHERE digest=$1", [
-        digest(token),
-      ]);
+    const verified = await verifiedSession(parse(req.headers.cookie ?? "")[sid]);
+    if (tokenShape.safeParse(token).success || verified)
+      await db.query(
+        "UPDATE sessions SET revoked=true WHERE digest=$1 OR (id=$2 AND account=$3)",
+        [tokenShape.safeParse(token).success ? digest(token!) : null, verified?.sid ?? null, verified?.sub ?? null],
+      );
     res.clearCookie(sid, cookie).clearCookie(rid, cookie).json({ ok: true });
   });
   router.use(async (req, res, next) => {
-    const token = parse(req.headers.cookie ?? "")[sid];
-    if (!token) return fail(res);
-    const verified = await jwtVerify(token, key, {
-      algorithms: ["HS256"],
-      issuer: "insurecore",
-      audience: "api",
-    }).catch(() => null);
+    const verified = await verifiedSession(parse(req.headers.cookie ?? "")[sid]);
     if (!verified) return fail(res);
     const user = (
       await db.query(
         `SELECT a.id,a.email,a.role FROM accounts a JOIN sessions s ON s.account=a.id
    WHERE a.id=$1 AND s.id=$2 AND a.enabled AND NOT s.revoked AND s.expires>now()`,
-        [verified.payload.sub, verified.payload.sid],
+        [verified.sub, verified.sid],
       )
     ).rows[0];
     if (!user) return fail(res);

@@ -1,99 +1,126 @@
-# InsureCore · Phase 6
+# InsureCore · Phase 7
 
-InsureCore is a local, full-stack insurance operations assessment platform. Phase 6 delivers a responsive, role-specific workspace for the six roles, data-driven portfolio metrics, visual status summaries, searchable records, status filtering, pagination, and aggregate CSV reporting. The existing policy lifecycle, underwriting, claim, evidence, appeal and settlement workflows remain enforced by the backend.
+InsureCore is a local full-stack insurance operations assessment platform with six role-specific workspaces, policy quotation and underwriting, claim evidence and appeal workflows, signed simulated payments, mock notification delivery and scoped analytics.
 
-**Synthetic assessment environment:** no real documents, identity data, insurance sales, bank transfers or notifications. No Ollama or external API keys are required.
+Phase 7 adds a restricted PostgreSQL runtime account, stricter authentication boundaries, production frontend security headers, compiled API and standalone frontend builds, private container networks, health checks, dependency advisory checks and a GitHub Actions quality gate.
 
-## Windows installation
+**Synthetic data only.** This is not a production insurer, payment service or identity verification service. No Ollama, paid APIs, real documents, real funds or external notifications are needed. Public hosting and TLS termination are not enabled by default.
 
-Use Node.js 24, Python 3.12, Git, PowerShell, Docker Desktop (Linux containers) and a locally installed Chrome or Edge browser for the browser verifier. Stop the previous development terminal with Ctrl+C. Download the ZIP into Downloads and extract it into a separate staging directory:
+## Windows prerequisites
+
+Node.js 24, Python 3.12, Git, PowerShell, Docker Desktop in Linux-container mode, Chrome or Edge. Existing Phase 1–6 installs can be upgraded. The Docker build needs additional image/cache space; use the development fallback if your laptop is short on disk or memory.
+
+Stop the previous running development terminal with Ctrl+C. If a previous Phase 7 container stack is running, use the Phase 7 stop script before changing modes.
+
+## 1. Install or upgrade
+
+Download the ZIP into Downloads. Extract to a unique staging directory (not directly into the existing project):
 
 ```powershell
-$stage="P:\InsureCore-Phase6-$(New-Guid)"
-Expand-Archive "$HOME\Downloads\InsureCore-Phase-6.zip" -DestinationPath $stage
-powershell -NoProfile -ExecutionPolicy Bypass -File "$stage\Install-Phase6.ps1" -Destination "P:\InsureCore"
+$stage = "P:\InsureCore-Phase7-$(New-Guid)"
+Expand-Archive "$HOME\Downloads\InsureCore-Phase-7.zip" -DestinationPath $stage
+powershell -NoProfile -ExecutionPolicy Bypass -File "$stage\Install-Phase7.ps1" -Destination "P:\InsureCore"
 ```
 
-The installer checks source hashes against original Phases 1–5, preserves .env, .local and the database volume, and stops before copying if a changed file needs manual merging. There is no Phase 6 schema migration; all five existing migrations remain in place. If dependency installation is interrupted, resume:
+The installer verifies source hashes against the original Phases 1–6, preserves `.env`, `.local`, `.env.phase7` and the PostgreSQL volume, and stops before overwriting locally modified source requiring manual merge. Setup starts the original dependency containers, applies existing migrations, preserves synthetic logins, runs source/SQL tests, and provisions the new `insure_runtime` login. Phase 7 adds no schema migrations. A 48-character hexadecimal runtime database password is generated locally in `.env.phase7`; **do not commit this file**.
+
+If dependency installation was interrupted, resume from the project:
 
 ```powershell
-Set-Location P:\InsureCore
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-phase6.ps1
+cd P:\InsureCore
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-phase7.ps1
 ```
 
-Start the application and keep the terminal open:
+The database owner is used only for setup, migrations and seed/test administration; the Phase 7 API uses the restricted role for normal operations.
+
+## 2. Containerized start
 
 ```powershell
-Set-Location P:\InsureCore
+cd P:\InsureCore
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-phase7.ps1
+```
+
+The first build pulls the Node, Python, PostgreSQL and Redis base images and compiles the frontend and API. Build time and storage vary. The command checks the resolved Compose topology, waits for all containers to become healthy and verifies actual network exposure. It may recreate the DB/Redis containers to remove their development-mode port mappings; the original named PostgreSQL volume is retained.
+
+Open **http://127.0.0.1:3085**.
+
+| Service | Container port | Host port in containerized mode |
+|---|---:|---|
+| Web | 3085 | 127.0.0.1:3085 |
+| Express API | 5085 | Not published |
+| Premium engine | 8181 | Not published |
+| Claims analytics | 8182 | Not published |
+| PostgreSQL | 5432 | Not published |
+| Redis | 6379 | Not published |
+
+The API, frontend and Python containers have explicit non-root users, read-only root filesystems, dropped Linux capabilities and health checks. Only the API receives the mounted signing key. The DB uses `insurecore_pgdata`, the same named volume as the development stack. Redis remains disposable and holds rate-limiting state.
+
+### Lower-storage development fallback
+
+No need to build the four application images. This mode uses the original host-side Next/Express/Python processes but still uses the restricted database account. DB and Redis ports remain loopback-only.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-phase7.ps1 -Development
+```
+
+Keep that terminal open; use Ctrl+C to stop. Do not start both modes simultaneously.
+
+## 3. Demo logins
+
+```powershell
 Get-Content .\.local\demo.json -Raw | ConvertFrom-Json | Format-Table email,password
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-phase6.ps1
 ```
 
-Open http://127.0.0.1:3085. Passwords are generated locally and preserved across upgrades. Never commit .local or .env.
+| Account | Role |
+|---|---|
+| holder@insurecore.example | Policyholder |
+| agent@insurecore.example | Insurance agent |
+| underwriter@insurecore.example | Underwriter |
+| claims@insurecore.example | Claims officer |
+| finance@insurecore.example | Finance officer |
+| admin@insurecore.example | Administrator |
 
-## Six workspaces
+The second synthetic holder is for isolation testing. Passwords are generated locally and never packaged. Existing demo passwords are not changed. If a database exists but the credentials file is missing, restore the original local file rather than resetting the database.
 
-| Demo account | Role | Available workspace |
-|---|---|---|
-| holder@insurecore.example | Policyholder | Overview, My policies, My quotes, Endorsements, My claims, Evidence archive |
-| agent@insurecore.example | Insurance agent | Overview, Customer quotes, Assigned policies, Endorsements |
-| underwriter@insurecore.example | Underwriter | Overview, Quote reviews, Endorsement reviews, Appeals, Assigned policies |
-| claims@insurecore.example | Claims officer | Overview, Claims queue, Assigned policies, Claims analytics, Evidence archive |
-| finance@insurecore.example | Finance officer | Overview, Settlements, Assigned policies |
-| admin@insurecore.example | Administrator | Overview, Claims reports, Notifications, Audit history, System health |
+## 4. Verify Phase 7
 
-The second synthetic holder (second@insurecore.example) exists for isolation testing. Sidebar navigation and primary actions depend on the signed-in role. Direct hash changes cannot reveal a prohibited view; API authorization remains the authoritative security boundary. Mobile navigation is available through the menu button.
-
-## Demonstration
-
-1. As the agent, create a quote for the assigned holder. The Python engine calculates a synthetic premium. The underwriter approves using a decision reason; the agent or holder issues the policy.
-2. As the holder, review the policy portfolio and use search or the status filter. File a claim with a valid loss date, amount and synthetic incident description.
-3. Verify synthetic identity and upload a TXT, PDF, PNG or JPEG file up to 1 MiB. Only synthetic data is permitted.
-4. As the claims officer, review evidence, start review and record an approve/reject decision. Approval requires verified identity, all evidence reviewed and a positive stored estimate. If rejected, the holder can appeal; the assigned underwriter independently decides the appeal.
-5. As the finance officer, open Settlements, create a settlement from an approved claim and simulate success or failure. Failed settlements can be retried. To see paid claims, change the status filter to Settled.
-6. As the administrator, view aggregate claims reporting and export the selected date range as CSV. Check notifications, audit history and System health. Notification delivery remains mocked.
+Run from a second PowerShell terminal with the chosen mode running:
 
 ```powershell
-Set-Content "$HOME\Downloads\synthetic-incident.txt" "Synthetic assessment evidence only" -Encoding UTF8
+cd P:\InsureCore
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-phase7.ps1
 ```
 
-## Verification
+For the lighter mode add `-Development` to the verifier command. The regression suite checks security headers, CSRF, JWT validation, logout revocation, login throttling, role scoping, quoting, pricing, claims, appeals, simulated settlement, dashboards and a real Chromium desktop/mobile journey. Browser automation uses installed Chrome/Edge rather than downloading its own browser. If needed set `$env:INSURECORE_BROWSER_PATH` to the actual browser executable path.
 
-Run in a second terminal with the project running:
+The suite creates synthetic records and does not delete existing policies/claims. Repeated sign-ins can trigger the one-minute rate limit; wait before retrying. The SQL owner tests and runtime privilege checks run during setup while PostgreSQL is published on loopback, **not** after containerized mode hides its port. Re-running setup requires stopping the containerized stack first.
+
+## 5. Container operations
 
 ```powershell
-Set-Location P:\InsureCore
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-phase6.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\status-phase7.ps1
+docker compose --env-file .env --env-file .env.phase7 -f compose.phase7.yaml logs --tail=60 api web engine analytics
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\stop-phase7.ps1
 ```
 
-This runs service readiness, access control, lifecycle, rating, claims and integration regression checks; then verifies role dashboard metrics and a real Chromium desktop/mobile browser flow. It creates additional synthetic records. Use only the demo database. Wait one minute between repeated verification runs if rate limiting occurs.
+The stop script uses `down` without deleting volumes. Never run a volume-deleting command on your existing data. Do not share logs or environment files containing secrets. For Linux hosts, set `INSURECORE_UID` and `INSURECORE_GID` to the host user's numeric IDs before starting; this lets the non-root API read your private signing-key bind mount.
 
-Browser detection checks Edge/Chrome on Windows and Chrome/Chromium on Linux. If detection fails, specify the executable:
+## 6. CI and GitHub
 
-```powershell
-$env:INSURECORE_BROWSER_PATH="C:\Program Files\Google\Chrome\Application\chrome.exe"
-npm.cmd run verify:browser
-```
-
-The browser verifier stores synthetic screenshots in .local/phase6-evidence (gitignored). It does not download a bundled browser. Unit, Python and DB checks run in setup. Reference results appear in docs/phase6-results.txt.
-
-## Architecture
-
-- Next.js / React and TypeScript frontend on 3085
-- Express API on 5085, same-origin frontend proxy
-- FastAPI rating engine on 8181 and claims analytics on 8182
-- PostgreSQL and Redis on Docker loopback ports 55485 and 56385
-- Prisma migration history, scoped SQL queries, audit history and signed sandbox adapters
-
-See docs/phase6-dashboard.md for dashboard contracts and limits. Phases 1–5 are documented in docs/phase1.md through docs/phase5.md and their detailed workflow files.
-
-## Git
+The Foundation workflow starts isolated dependencies, migrates and seeds synthetic records, runs TypeScript/Python/SQL/privilege tests, builds application images and verifies all six containers, then runs the complete live security and browser regression suite. A second job performs Node and Python-runtime dependency advisory checks. The browser evidence artifact contains synthetic screenshots only.
 
 ```powershell
-git add .gitignore .env.example .github apps services prisma scripts tests docs README.md compose.yaml package.json package-lock.json requirements.txt tsconfig.json
+git status
+git add .gitignore .dockerignore .github apps services prisma scripts tests docs docker README.md compose.yaml compose.phase7.yaml package.json package-lock.json requirements.txt requirements.runtime.txt tsconfig.json tsconfig.backend.json
 git diff --cached --stat
-git commit -m "Build responsive role dashboards search filtering and aggregate reports"
+git commit -m "Harden security restrict database runtime role and containerize InsureCore"
 git push
 ```
 
-If no remote is configured, create the InsureCore repository on GitHub and add your remote first. Phase 7 will strengthen deployment, quality gates, security and operational verification.
+If no remote is configured, create/connect your InsureCore repository first. In GitHub Actions verify both jobs succeed. Configure the protected main branch to require the quality and dependency advisory checks plus independent review. No GitHub remote, registry, deployment or branch protection was modified by this package.
+
+## 7. Reference verification and security scope
+
+See [Phase 7 test results](docs/phase7-results.txt) and [security/operations notes](docs/phase7-security.md). The reference run uses the compiled API, production standalone Next server, local password-authenticated PostgreSQL and Redis, and Chromium. Docker daemon and hosted GitHub Actions verification are still required on your machine. Phase 6 and all earlier docs are retained.
+
+Phase 8 will focus on controlled deployment, backup/restore, monitoring, incident drills and final project evidence.

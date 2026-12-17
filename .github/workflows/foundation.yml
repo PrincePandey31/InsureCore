@@ -1,11 +1,17 @@
 name: Foundation
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
 permissions:
   contents: read
+concurrency:
+  group: insurecore-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
+    name: Quality and container verification
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,27 +21,83 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Start isolated dependencies
+      - name: Start isolated owner database and Redis
         run: |
+          umask 077
           sed -e "s/DB_PLACEHOLDER/$(openssl rand -hex 24)/g" -e "s/CACHE_PLACEHOLDER/$(openssl rand -hex 24)/g" .env.example > .env
+          echo "INSURECORE_UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "INSURECORE_GID=$(id -g)" >> "$GITHUB_ENV"
           docker compose up -d --wait --wait-timeout 120
-      - run: npm ci && python -m pip install -r requirements.txt
-      - run: npm run db:generate && npm run db:deploy && npm run db:seed && npm run demo && npm run demo:analytics
-      - run: npm run typecheck && npm test && npm run test:db
-      - run: npm run build
-      - name: Verify local application and access controls
+      - run: npm ci --no-audit --no-fund
+      - run: python -m pip install -r requirements.txt
+      - name: Migrate, provision demo and restricted runtime account
         run: |
-          npm run dev > /tmp/insurecore-dev.log 2>&1 &
-          for i in {1..60}; do
-            if curl -fsS http://127.0.0.1:5085/ready && curl -fsS http://127.0.0.1:3085/ >/dev/null; then break; fi
-            sleep 2
-          done
-          npm run verify
+          npm run db:generate
+          npm run db:deploy
+          npm run db:seed
+          npm run demo
+          npm run demo:analytics
+          npm run db:runtime
+      - name: Source checks and SQL privilege gates
+        run: |
+          npm run typecheck
+          npm test
+          npm run test:db
+          npm run test:privileges
+          npm run build:api
+      - name: Build and start isolated production containers
+        run: |
+          npm run verify:topology
+          docker compose --env-file .env --env-file .env.phase7 -f compose.phase7.yaml up -d --build --wait --wait-timeout 300
+          npm run verify:containers
+      - name: Verify production application and access boundaries
+        env:
+          INSURECORE_SCREENSHOTS_DIR: .local/phase7-evidence
+        run: |
+          npm run verify:container
+          npm run verify:security
           npm run verify:access
           npm run verify:lifecycle
           npm run verify:rating
           npm run verify:claims
           npm run verify:dashboard
+          google-chrome --version
           npm run verify:browser
-      - if: always()
-        run: docker compose down
+      - name: Save synthetic browser evidence
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase7-browser-evidence
+          path: .local/phase7-evidence/*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Diagnose failed containers
+        if: failure()
+        run: |
+          if test -f .env.phase7; then
+            docker compose --env-file .env --env-file .env.phase7 -f compose.phase7.yaml ps
+            docker compose --env-file .env --env-file .env.phase7 -f compose.phase7.yaml logs --tail=50 api web engine analytics || true
+          fi
+      - name: Stop isolated dependencies
+        if: always()
+        run: |
+          if test -f .env.phase7; then
+            docker compose --env-file .env --env-file .env.phase7 -f compose.phase7.yaml down
+          else
+            docker compose down
+          fi
+  dependency-audit:
+    name: Dependency advisory checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm audit --audit-level=high
+      - run: python -m pip install pip-audit
+      - run: python -m pip_audit --strict -r requirements.runtime.txt

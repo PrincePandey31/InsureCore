@@ -9,7 +9,7 @@ const executablePath=locations.find(p=>p&&fs.existsSync(p));
 if(!executablePath)throw Error("Install Chrome or Edge, or set INSURECORE_BROWSER_PATH to an existing Chromium executable. No bundled browser download is required.");
 const args=["--no-sandbox","--disable-dev-shm-usage",...(process.env.INSURECORE_BROWSER_SERVERLESS==="1"?["--single-process"]:[])];
 const browser=await chromium.launch({executablePath,headless:true,args});
-const dir=process.env.INSURECORE_SCREENSHOTS_DIR??".local/phase6-evidence";
+const dir=process.env.INSURECORE_SCREENSHOTS_DIR??".local/phase7-evidence";
 fs.mkdirSync(dir,{recursive:true});
 const context=await browser.newContext({viewport:{width:1440,height:960},acceptDownloads:true});
 const page=await context.newPage();
@@ -138,5 +138,5 @@ try{
  await page.getByText("4 of 4 ready",{exact:true}).waitFor();
  await logout();
  console.log("PASS browser aggregate CSV export, admin reporting, audit, notification and health navigation");
- console.log("PASS Phase 6 desktop/mobile browser workflow");
+ console.log("PASS desktop/mobile browser workflow");
 }finally{await browser.close()}

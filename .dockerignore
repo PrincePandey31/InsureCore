@@ -1,0 +1,33 @@
+# Allowlist the build inputs; no .env, local credentials, databases, or test output.
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.backend.json
+!requirements.runtime.txt
+!apps/
+!apps/backend/
+!apps/backend/src/
+!apps/backend/src/**
+!apps/frontend/
+!apps/frontend/app/
+!apps/frontend/app/**
+!apps/frontend/next.config.mjs
+!apps/frontend/postcss.config.mjs
+!apps/frontend/tsconfig.json
+!prisma/
+!prisma/**
+!services/
+!services/*.py
+!services/rules/
+!services/rules/**
+# Explicit exclusions still win inside an allowed source directory.
+**/.env*
+**/.local
+**/.local/**
+**/*.key
+**/*.pem
+**/*.pfx
+**/*.log
+**/node_modules
+**/node_modules/**

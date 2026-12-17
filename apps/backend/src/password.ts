@@ -18,6 +18,7 @@ export async function hashPassword(password: string) {
   return salt + ":" + (await derive(password, salt)).toString("hex");
 }
 export async function matches(password: string, stored: string) {
+  if (!/^[0-9a-f]{64}:[0-9a-f]{64}$/.test(stored)) return false;
   const [salt, hash] = stored.split(":");
   return timingSafeEqual(
     await derive(password, salt),

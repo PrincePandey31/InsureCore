@@ -13,7 +13,15 @@ export function createApp(
   app.use((req, res, next) => {
     const id = randomUUID(),
       start = Date.now();
-    res.set("X-Request-ID", id).set("Cache-Control", "no-store");
+    res.set({
+      "X-Request-ID": id,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    });
     res.on("finish", () =>
       console.log(
         JSON.stringify({

@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual, createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readSigningKey } from "./config.js";
 import { z } from "zod";
 export const paymentEvent = z.strictObject({
   id: z.uuid(),
@@ -9,8 +9,7 @@ export const paymentEvent = z.strictObject({
   at: z.iso.datetime(),
 });
 export type PaymentEvent = z.infer<typeof paymentEvent>;
-const key = () =>
-  Buffer.from(readFileSync(".local/signing.key", "utf8").trim(), "hex");
+const key = readSigningKey;
 export function fingerprint(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }

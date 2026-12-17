@@ -1,0 +1,68 @@
+InsureCore Phase 7 reference verification — 2026-12-17
+Environment: Linux processes, password-authenticated PostgreSQL and Redis, compiled API, Next standalone production server, local Chromium.
+PASS TypeScript backend/frontend type check and compiled API
+PASS Vitest: 25 tests in 5 files
+PASS Python: 42 tests (two third-party deprecation warnings)
+PASS Next standalone production build and production HTTP proxy
+PASS npm clean lockfile install, Prisma Client generation and pruned runtime import with dependency overrides
+PASS all five migrations on fresh PostgreSQL; repeated runtime provisioning preserves secrets
+PASS database tests: 14 tests
+PASS npm audit (all Node dependencies): 0 known vulnerabilities after targeted overrides
+PASS pip-audit (Python runtime requirements): no known vulnerabilities found
+PASS static Compose and GitHub Actions YAML validation
+PASS restricted API role, permitted reads and six denied SQL operations
+PASS all four dependencies through the web proxy
+PASS dashboard, proxy and three seeded products
+PASS security headers, denied framing and no-store API responses
+PASS CSRF, missing custom header, malformed refresh and signed malformed JWT rejection
+PASS access-only logout revokes the server-side session
+PASS Redis-backed per-account login throttle
+PASS role and record scope holder
+PASS role and record scope second
+PASS role and record scope agent
+PASS role and record scope underwriter
+PASS role and record scope claims
+PASS role and record scope finance
+PASS role and record scope admin
+PASS evidence privacy, review and audit
+PASS token rotation and revocation.
+56 HTTP checks passed.
+PASS quote pricing, scope, approval and concurrent issuance
+PASS endorsement scope, dates, approvals and historical terms
+PASS rejection, renewal and audited lifecycle
+61 lifecycle HTTP checks passed.
+PASS authoritative Python rates and persisted rule breakdown
+PASS claim preview authorization, date eligibility, deductible and capped estimate
+PASS claim volumes, processing time, review indicators and scoped privacy
+34 rating and analytics HTTP checks passed.
+PASS submission, eligibility, duplicate prevention, scope and identity mock
+PASS protected evidence, completeness, review, rejection and independent appeal decision
+PASS settlement concurrency, signed callbacks, failure retry and replay prevention
+PASS email/SMS sandbox retry and audit
+82 claims and integration HTTP checks passed.
+PASS dashboard role and scope holder
+PASS dashboard role and scope second
+PASS dashboard role and scope agent
+PASS dashboard role and scope underwriter
+PASS dashboard role and scope claims
+PASS dashboard role and scope finance
+PASS dashboard role and scope admin
+PASS anonymous dashboard denied; seven scoped dashboard sessions
+PASS browser dashboard holder
+PASS policy search, role navigation, mobile layout and logout
+PASS browser dashboard agent
+PASS browser dashboard underwriter
+PASS browser dashboard agent
+PASS browser agent quote, underwriting approval and policy issuance
+PASS browser dashboard holder
+PASS browser dashboard claims
+PASS browser claim, identity, evidence upload and officer approval
+PASS browser dashboard finance
+PASS browser simulated settlement and status filter
+PASS browser dashboard admin
+PASS browser aggregate CSV export, admin reporting, audit, notification and health navigation
+PASS desktop/mobile browser workflow
+Reference screenshots: docs/screenshots/phase7/*.png (synthetic records).
+Docker daemon is not available in the reference environment. Image builds, running-container topology and hosted GitHub Actions must be verified on a Docker-capable machine. No public deployment was performed.
+PASS PowerShell syntax and copy-only upgrade from every Phase 1–6 archive; repeat installer is idempotent and preserves .env, .env.phase7 and .local/demo.json.
+PASS ZIP integrity and exclusion of credentials, dependency caches and generated build output.
