@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, type ReactNode } from "react";
+import Lifecycle from "./lifecycle";
 type User = { role: string; email: string };
 type Row = {
   number: string;
@@ -190,65 +191,78 @@ export default function Workspace({ children }: { children: ReactNode }) {
             {notice}
           </section>
         )}
-        {rows.map((row) => (
-          <article
-            key={row.number + row.document}
-            className="mt-5 flex items-center flex-wrap gap-4"
-          >
-            <div className="mr-auto">
-              <small>
-                {row.product} · {row.status}
-              </small>
-              <h2>{row.number}</h2>
-            </div>
-            {row.document && (
-              <>
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    void perform(async () => {
-                      const r = await api("documents/" + row.document);
-                      if (r.status === 401) {
-                        reset();
-                        return;
-                      }
-                      if (!r.ok) throw Error();
-                      setNotice(await r.text());
-                    })
-                  }
-                >
-                  View evidence
-                </button>
-                {row.reviewed ? (
-                  <span className="tag">REVIEWED</span>
-                ) : (
-                  user.role === "claims" && (
-                    <button
-                      className="primary"
-                      disabled={busy}
-                      onClick={() =>
-                        void perform(async () => {
-                          const r = await api(
-                            "documents/" + row.document,
-                            post(),
-                          );
-                          if (r.status === 401) {
-                            reset();
-                            return;
-                          }
-                          if (!r.ok) throw Error();
-                          await load();
-                        })
-                      }
-                    >
-                      Mark reviewed
-                    </button>
-                  )
-                )}
-              </>
-            )}
-          </article>
-        ))}
+        {user.role !== "admin" && (
+          <Lifecycle
+            key={user.email}
+            role={user.role}
+            api={api}
+            onChange={load}
+          />
+        )}
+        {rows.some((row) => row.document) && (
+          <h2 className="mt-8">Claim evidence</h2>
+        )}
+        {rows
+          .filter((row) => row.document)
+          .map((row) => (
+            <article
+              key={row.number + row.document}
+              className="mt-5 flex items-center flex-wrap gap-4"
+            >
+              <div className="mr-auto">
+                <small>
+                  {row.product} · {row.status}
+                </small>
+                <h2>{row.number}</h2>
+              </div>
+              {row.document && (
+                <>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      void perform(async () => {
+                        const r = await api("documents/" + row.document);
+                        if (r.status === 401) {
+                          reset();
+                          return;
+                        }
+                        if (!r.ok) throw Error();
+                        setNotice(await r.text());
+                      })
+                    }
+                  >
+                    View evidence
+                  </button>
+                  {row.reviewed ? (
+                    <span className="tag">REVIEWED</span>
+                  ) : (
+                    user.role === "claims" && (
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() =>
+                          void perform(async () => {
+                            const r = await api(
+                              "documents/" + row.document,
+                              post(),
+                            );
+                            if (r.status === 401) {
+                              reset();
+                              return;
+                            }
+                            if (!r.ok) throw Error();
+                            await load();
+                          })
+                        }
+                      >
+                        Mark reviewed
+                      </button>
+                    )
+                  )}
+                </>
+              )}
+            </article>
+          ))}
         {user.role === "admin" && (
           <article className="mt-6">
             {audit.map((a) => (

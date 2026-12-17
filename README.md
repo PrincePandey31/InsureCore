@@ -1,71 +1,82 @@
-# InsureCore · Phase 2
+# InsureCore · Phase 3
 
-Assessment 04 covers account access and insurance record privacy. This is a loopback-only educational sandbox. Use synthetic data. See docs/phase1.md for the historical foundation notes and docs/phase2-results.txt for reference results.
+Insurance quote, underwriting and policy lifecycle sandbox. This release extends Phases 1–2 and retains the existing database, users, generated passwords and login flows.
 
-## Install or upgrade
+## Windows installation
 
-Start Docker Desktop with Linux containers. Use Node 24, Python 3.12 with the Windows launcher, Git and PowerShell. Stop any running InsureCore development terminal with Ctrl+C. Keep the existing .env and PostgreSQL volume. The ZIP contains Install-Phase2.ps1 beside the InsureCore source directory. Extract it outside your working tree.
-
-```powershell
-$stage = Join-Path 'P:\' ('InsureCore-Upgrade-' + [guid]::NewGuid())
-Expand-Archive "$HOME\Downloads\InsureCore-Phase-2.zip" -DestinationPath $stage
-powershell -NoProfile -ExecutionPolicy Bypass -File "$stage\Install-Phase2.ps1" -Destination P:\InsureCore
-```
-
-The installer verifies package hashes, checks for local edits to replaced files, copies missing and upgraded source files, then runs setup. It supports an interrupted Phase 1. For a source checkout, or to resume after a network error, run the following from the project directory.
+Use Docker Desktop (Linux containers), Node.js 24, Python 3.12, Git and PowerShell. Stop the previous InsureCore development terminal using Ctrl+C. Extract the ZIP to a separate temporary directory.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-phase2.ps1
+$stage="P:\InsureCore-Phase3-$(New-Guid)"
+Expand-Archive "$HOME\Downloads\InsureCore-Phase-3.zip" -DestinationPath $stage
+powershell -NoProfile -ExecutionPolicy Bypass -File "$stage\Install-Phase3.ps1" -Destination "P:\InsureCore"
 ```
 
-Setup runs npm ci, generates Prisma, applies outstanding migrations, seeds the catalogue and demo accounts, then runs type checks and tests. It leaves already seeded passwords unchanged. Keep .local and .env private and backed up with your local database. If credentials differ from existing database accounts, restore the matching .local folder. Never publish it or paste credentials in support messages.
-
-## Use
+The upgrade accepts Phase 1 or 2 source files and does not overwrite unrelated local files. It verifies source hashes and checks for conflicting local edits before copying. It preserves .env, .local and the database volume. If setup is interrupted by a download problem, resume from P:\InsureCore with scripts\setup-phase3.ps1.
 
 ```powershell
 Set-Location P:\InsureCore
 Get-Content .\.local\demo.json -Raw | ConvertFrom-Json | Format-Table email,password
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-phase2.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-phase3.ps1
 ```
 
-Open http://127.0.0.1:3085 and sign in. Use one hostname consistently. Each address ends with @insurecore.example.
+Website http://127.0.0.1:3085. Keep the terminal running. Demo accounts use individually generated passwords. Never commit .local or .env.
 
-| Login prefix | Scope |
+## Use the application
+
+1. Sign in as holder@insurecore.example. Open Quotes. Select a product and start date and submit.
+2. Sign out and sign in as underwriter@insurecore.example. Open Quotes and review. Approve or reject with a reason.
+3. Sign in as holder or the assigned agent, open Quotes and select Issue policy on an approved quote. The resulting policy appears in Policies.
+4. From Policies, request a renewal. Review and approve the new renewal quote as underwriter, then issue as holder or agent. The new term starts the day after the old term ends.
+5. From Policies, select Change deductible on an issued policy. Select a future date inside the policy term, a different nonnegative deductible below the limit, and a reason. Underwriters can approve or reject from Endorsements. Approved changes appear in coverage history. The old terms are retained and the new deductible applies on its effective date.
+6. Claims and finance staff can view assigned policy summaries. Existing evidence privacy and administrative audit functions remain available. The seven seeded logins and roles are described in docs/phase2.md.
+
+## Implementation
+
+- PostgreSQL migration 003 adds quotes, dated policy coverage snapshots and endorsements. The migration backfills STANDARD snapshots for existing demo policies. The demo seeder creates snapshots when installing from scratch. The original migrations remain unchanged.
+- Scope is checked on every server operation. In the educational sandbox, new requests route to enabled staff, preferring staff already assigned to the holder. Agent quote creation is limited to customers with assigned policies. Underwriter approval is separate from issuance. Existing assignments are preserved.
+- Annual premium is a provisional demonstration rate of 2% of the catalogue coverage limit using PostgreSQL exact decimals. Rules are tagged sandbox-rate-v1. The configurable Python rating and eligibility engine is planned for Phase 4. The deductible endorsement intentionally changes only the deductible and does not reprice premiums at this stage.
+- One transaction inserts an issued policy, insured party, premium, coverage terms, staff assignments and the quote link. A locked quote prevents simultaneous duplicate issuance. Request keys are scoped to requester and reused with identical inputs. One pending/approved/issued renewal per predecessor and one pending endorsement per policy are allowed. Approval of an endorsement appends a dated immutable terms row.
+- Renewals create a new policy record and retain the original. Issued policy status is recorded, displayed dates determine its term; expiry automation, broader eligibility rules and claims integration are later work. No real insurance decisions, payments or coverage guarantees are made.
+- Audit triggers use the authenticated account actor for transactional changes. The Phase 2 limitations on local HTTP and database owner permissions remain. Do not deploy this release publicly.
+
+## API summary
+
+Authenticated paths below use /api/v1 prefix. Mutations use POST with the X-InsureCore: 1 header, JSON body and approved local Origin. UUIDs identify records. Dates use YYYY-MM-DD.
+
+| Method and path | Purpose |
 |---|---|
-| holder | IC-1001 and its synthetic evidence |
-| second | IC-1002 and its synthetic evidence |
-| agent, underwriter, finance | Assigned policy IC-1001 summary only |
-| claims | Assigned policy IC-1001, read evidence and mark reviewed |
-| admin | Recent activity and service dashboard, no private documents |
+| GET /products | Public product catalogue |
+| GET /customers | Agent's assigned customers |
+| GET /quotes | Scoped quotes |
+| POST /quotes | product, coverage_code, starts, request_key; holder required for agent |
+| POST /quotes/{id}/decision | Assigned underwriter, approve boolean, reason |
+| POST /quotes/{id}/issue | Approved quote, empty JSON object |
+| GET /policies | Scoped policies and dated terms |
+| POST /policies/{id}/renew | request_key |
+| GET /endorsements | Scoped endorsement history |
+| POST /policies/{id}/endorsements | effective, deductible (decimal string), reason, request_key |
+| POST /endorsements/{id}/decision | Assigned underwriter, approve boolean, reason |
 
-To demonstrate a manual review, use claims before running the verifier. Open the notice, mark reviewed and sign out. As holder, check the review badge. As admin, check the audit events. The automated check also records a review on IC-1001. Repeating it keeps one review and logs further reads.
+Invalid inputs return 400, authentication 401, role denial 403, inaccessible records 404 and invalid transitions or duplicates 409. List results have a bounded size for this sandbox.
 
-In another PowerShell terminal run
+## Verification
+
+From a second terminal run
 
 ```powershell
 Set-Location P:\InsureCore
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-phase2.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-phase3.ps1
 ```
 
-Expected result is 56 HTTP checks passed, plus the service and catalogue checks. For a 429 wait one minute. For connection failures check docker compose ps and http://127.0.0.1:5085/ready. Stop the start terminal with Ctrl+C, then run docker compose stop to pause dependencies. The Phase 1 stop and test scripts still work.
-
-## API design
-
-Next.js proxies /api/v1 to Express. The catalogue and health endpoints remain public. POST /api/v1/auth/login accepts email and password. POST /api/v1/auth/refresh atomically replaces the random refresh secret stored as a SHA-256 digest. POST /api/v1/auth/logout revokes the current session. POST requests require X-InsureCore set to 1 and an allowed local Origin. The UI supplies both.
-
-Passwords use salted scrypt. The HS256 access JWT lasts ten minutes. Each authenticated request checks the live PostgreSQL session and account, including current role. Sessions have an eight-hour absolute lifetime. Cookies are HttpOnly and SameSite Strict. Redis counts attempts per email and local proxy IP. The proxy shares an IP across clients in this local setup.
-
-GET /api/v1/me returns the current user. GET /api/v1/records filters by holder or staff assignment. GET /api/v1/documents/{id} checks scope and fixture integrity and logs access. POST to that path marks evidence reviewed for assigned claims officers only. The transaction sets the actor before the review trigger appends its event. GET /api/v1/audit limits administrators to the last 20 events.
-
-The synthetic document is generated from a fixture and verified against a stored digest. A review is not claim approval. Uploads, real object storage, underwriting, settlements and full role dashboards come later. Local HTTP cookies lack the Secure flag. Before external deployment, configure HTTPS, strict production origins, secure cookies, secret storage, separate database privileges and removal of demo credentials. The installer does not publish to GitHub.
+This runs the original health and access checks, then exercises quote creation, denial, review, concurrency, issue, renewal, endorsement and audit. It creates additional synthetic test policies and audit events intentionally. Repeating it creates more synthetic records. Run against the local demo database only. If rate-limited, wait a minute. Test logs in docs/phase3-results.txt record the reference run.
 
 ## Git
 
-With Git identity configured, check that .env and .local are ignored. Stage only reviewed source and documentation.
-
 ```powershell
-git check-ignore .env .local/demo.json .local/signing.key
 git add .gitignore .env.example .github apps services prisma scripts tests docs README.md compose.yaml package.json package-lock.json requirements.txt tsconfig.json
 git diff --cached --stat
-git commit -m "Add InsureCore login, session rotation, policy access checks and audited evidence review"
+git commit -m "Implement insurance quote underwriting policy issuance renewals and endorsements"
 ```
+
+See docs/assessments.md for change governance. Assessment 02 is partially delivered here; claims, appeal and settlement APIs arrive in Phase 5. GitHub push, CI run and cloud hosting remain the learner's environment checks.

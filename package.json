@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit && tsc -p apps/frontend --noEmit",
     "verify": "node scripts/verify.mjs",
     "demo": "node --env-file=.env --import tsx scripts/demo.mjs",
-    "verify:access": "node scripts/access.mjs"
+    "verify:access": "node scripts/access.mjs",
+    "verify:lifecycle": "node scripts/lifecycle.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

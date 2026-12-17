@@ -45,10 +45,12 @@ model claims {
 model coverage {
   product      String
   code         String
-  limit_amount Decimal  @db.Decimal(14, 2)
-  deductible   Decimal  @db.Decimal(14, 2)
+  limit_amount Decimal        @db.Decimal(14, 2)
+  deductible   Decimal        @db.Decimal(14, 2)
   claims       claims[]
-  products     products @relation(fields: [product], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  products     products       @relation(fields: [product], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  policy_terms policy_terms[]
+  quotes       quotes[]
 
   @@id([product, code])
 }
@@ -111,19 +113,23 @@ model payments {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model policies {
-  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  number      String        @unique
-  holder      String        @db.Uuid
-  product     String
-  starts      DateTime      @db.Date
-  ends        DateTime      @db.Date
-  status      String
-  assignments assignments[]
-  claims      claims[]
-  insured     insured[]
-  parties     parties       @relation(fields: [holder], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  products    products      @relation(fields: [product], references: [code], onDelete: NoAction, onUpdate: NoAction)
-  premiums    premiums[]
+  id                                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  number                             String         @unique
+  holder                             String         @db.Uuid
+  product                            String
+  starts                             DateTime       @db.Date
+  ends                               DateTime       @db.Date
+  status                             String
+  assignments                        assignments[]
+  claims                             claims[]
+  endorsements                       endorsements[]
+  insured                            insured[]
+  parties                            parties        @relation(fields: [holder], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  products                           products       @relation(fields: [product], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  policy_terms                       policy_terms[]
+  premiums                           premiums[]
+  quotes_quotes_policyTopolicies     quotes?        @relation("quotes_policyTopolicies")
+  quotes_quotes_renewal_ofTopolicies quotes[]       @relation("quotes_renewal_ofTopolicies")
 
   @@unique([id, product])
   @@index([holder, ends], map: "holder_dates")
@@ -150,15 +156,20 @@ model products {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model accounts {
-  id               String             @id @db.Uuid
-  email            String             @unique
-  role             String
-  password_hash    String
-  enabled          Boolean            @default(true)
-  parties          parties            @relation(fields: [id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  assignments      assignments[]
-  evidence_reviews evidence_reviews[]
-  sessions         sessions[]
+  id                                  String             @id @db.Uuid
+  email                               String             @unique
+  role                                String
+  password_hash                       String
+  enabled                             Boolean            @default(true)
+  parties                             parties            @relation(fields: [id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignments                         assignments[]
+  endorsements                        endorsements[]
+  evidence_reviews                    evidence_reviews[]
+  quotes_quotes_agentToaccounts       quotes[]           @relation("quotes_agentToaccounts")
+  quotes_quotes_holderToaccounts      quotes[]           @relation("quotes_holderToaccounts")
+  quotes_quotes_requesterToaccounts   quotes[]           @relation("quotes_requesterToaccounts")
+  quotes_quotes_underwriterToaccounts quotes[]           @relation("quotes_underwriterToaccounts")
+  sessions                            sessions[]
 }
 
 model assignments {
@@ -188,4 +199,72 @@ model sessions {
   accounts accounts @relation(fields: [account], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([account, expires], map: "session_owner")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model endorsements {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  policy          String   @db.Uuid
+  requester       String   @db.Uuid
+  request_key     String   @db.Uuid
+  effective       DateTime @db.Date
+  deductible      Decimal  @db.Decimal(14, 2)
+  reason          String
+  state           String   @default("pending")
+  decision_reason String?
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  policies        policies @relation(fields: [policy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  accounts        accounts @relation(fields: [requester], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([requester, request_key])
+  @@index([policy, created_at], map: "endorsement_policy")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model policy_terms {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  policy        String   @db.Uuid
+  product       String
+  coverage_code String
+  effective     DateTime @db.Date
+  limit_amount  Decimal  @db.Decimal(14, 2)
+  deductible    Decimal  @db.Decimal(14, 2)
+  policies      policies @relation(fields: [policy, product], references: [id, product], onDelete: NoAction, onUpdate: NoAction)
+  coverage      coverage @relation(fields: [product, coverage_code], references: [product, code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([policy, effective])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model quotes {
+  id                                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  holder                                String    @db.Uuid
+  agent                                 String    @db.Uuid
+  underwriter                           String    @db.Uuid
+  product                               String
+  coverage_code                         String
+  starts                                DateTime  @db.Date
+  ends                                  DateTime  @db.Date
+  limit_amount                          Decimal   @db.Decimal(14, 2)
+  deductible                            Decimal   @db.Decimal(14, 2)
+  premium                               Decimal   @db.Decimal(14, 2)
+  rule_version                          String
+  state                                 String    @default("pending")
+  reason                                String?
+  renewal_of                            String?   @db.Uuid
+  policy                                String?   @unique @db.Uuid
+  requester                             String    @db.Uuid
+  request_key                           String    @db.Uuid
+  created_at                            DateTime  @default(now()) @db.Timestamptz(6)
+  accounts_quotes_agentToaccounts       accounts  @relation("quotes_agentToaccounts", fields: [agent], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  accounts_quotes_holderToaccounts      accounts  @relation("quotes_holderToaccounts", fields: [holder], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  policies_quotes_policyTopolicies      policies? @relation("quotes_policyTopolicies", fields: [policy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coverage                              coverage  @relation(fields: [product, coverage_code], references: [product, code], onDelete: NoAction, onUpdate: NoAction)
+  policies_quotes_renewal_ofTopolicies  policies? @relation("quotes_renewal_ofTopolicies", fields: [renewal_of], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  accounts_quotes_requesterToaccounts   accounts  @relation("quotes_requesterToaccounts", fields: [requester], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  accounts_quotes_underwriterToaccounts accounts  @relation("quotes_underwriterToaccounts", fields: [underwriter], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([requester, request_key])
+  @@index([holder, created_at(sort: Desc)], map: "quote_holder")
+  @@index([underwriter, state, created_at], map: "quote_review")
 }

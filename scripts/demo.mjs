@@ -104,6 +104,10 @@ try {
       for (const role of ["agent", "underwriter", "claims", "finance"])
         await q("insert into assignments values($1,$2)", [id, ids[role]]);
   }
+  await q(`INSERT INTO policy_terms(policy,product,coverage_code,effective,limit_amount,deductible)
+    SELECT p.id,p.product,c.code,p.starts,c.limit_amount,c.deductible FROM policies p
+      JOIN coverage c ON c.product=p.product AND c.code='STANDARD'
+    WHERE p.number IN ('IC-1001','IC-1002') ON CONFLICT(policy,effective) DO NOTHING`);
   await q("COMMIT");
   console.log("Demo logins ready in .local/demo.json. Keep this file private.");
 } finally {

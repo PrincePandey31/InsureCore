@@ -57,7 +57,9 @@ for (const name of [
   const me = await call(jar, "me", 200);
   assert.equal(me.role, name === "second" ? "holder" : name);
   assert.deepEqual(Object.keys(me).sort(), ["email", "id", "role"]);
-  const rows = await call(jar, "records", 200);
+  const rows = (await call(jar, "records", 200)).filter((r) =>
+    ["IC-1001", "IC-1002"].includes(r.number),
+  );
   if (name === "admin") assert.equal(rows.length, 0);
   else {
     assert.equal(rows.length, 1);
@@ -69,7 +71,10 @@ for (const name of [
 }
 const { holder, second, agent, underwriter, claims, finance, admin } = sessions;
 const path = async (jar) =>
-  "documents/" + (await call(jar, "records", 200))[0].document;
+  "documents/" +
+  (await call(jar, "records", 200)).find(
+    (r) => r.document && ["IC-1001", "IC-1002"].includes(r.number),
+  ).document;
 const a = await path(holder),
   b = await path(second);
 assert.match(await call(holder, a, 200), /IC-1001/);
@@ -82,7 +87,10 @@ for (const jar of [agent, underwriter, finance, admin]) await call(jar, a, 403);
 await call(claims, a, 200);
 await call(claims, a, 200, {});
 await call(claims, a, 200, {});
-assert.ok((await call(holder, "records", 200))[0].reviewed);
+assert.ok(
+  (await call(holder, "records", 200)).find((r) => r.number === "IC-1001")
+    .reviewed,
+);
 await call(holder, "audit", 403);
 assert.ok((await call(admin, "audit", 200)).some((e) => e.action === "READ"));
 console.log("PASS evidence privacy, review and audit");

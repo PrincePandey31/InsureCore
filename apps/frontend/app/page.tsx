@@ -50,7 +50,7 @@ function Dashboard() {
       <main>
         <div className="flex flex-wrap justify-between items-center gap-4">
           <div>
-            <small>OPERATIONS &nbsp; / &nbsp; PHASE 02</small>
+            <small>OPERATIONS &nbsp; / &nbsp; PHASE 03</small>
             <h1>System overview</h1>
           </div>
           <button

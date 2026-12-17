@@ -160,3 +160,48 @@ button:disabled {
     margin: 28px 0 12px;
   }
 }
+.lifecycle {
+  margin: 28px 0;
+}
+.lifecycle h3 {
+  margin: 5px 0;
+  font-size: 18px;
+}
+.lifecycle-nav {
+  display: flex;
+  gap: 5px;
+  border-bottom: 1px solid #cdd8e1;
+  margin: 18px 0;
+}
+.lifecycle-nav button {
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  font-size: 14px;
+}
+.lifecycle-nav button.selected {
+  border-bottom: 3px solid #09685f;
+  color: #09685f;
+}
+.lifecycle-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: end;
+}
+.lifecycle-form label {
+  flex: 1;
+  min-width: 150px;
+  font-size: 14px;
+  font-weight: bold;
+}
+.lifecycle-form input,
+.lifecycle-form select {
+  width: 100%;
+  display: block;
+  border: 1px solid #c5d3de;
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 6px;
+  font-weight: normal;
+}

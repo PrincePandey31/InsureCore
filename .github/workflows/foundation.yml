@@ -32,5 +32,6 @@ jobs:
           done
           npm run verify
           npm run verify:access
+          npm run verify:lifecycle
       - if: always()
         run: docker compose down

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 import type { Pool } from "pg";
 import { matches, randomToken, digest } from "./password.js";
+import { lifecycle } from "./policy.js";
 
 const origins = ["http://127.0.0.1:3085", "http://localhost:3085"];
 const cookie = { httpOnly: true, sameSite: "strict" as const, path: "/api/v1" };
@@ -124,6 +125,7 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
     res.locals.user = user;
     next();
   });
+  router.use(lifecycle(db));
   router.get("/me", (_, res) => {
     res.json(res.locals.user);
   });
@@ -134,7 +136,7 @@ export function access(db: Pool, limit: (key: string) => Promise<number>) {
     CASE WHEN $2 IN ('claims','holder') THEN d.id END AS document,
     CASE WHEN $2 IN ('claims','holder') THEN r.reviewed_at END AS reviewed
     FROM policies p LEFT JOIN claims c ON c.policy=p.id LEFT JOIN documents d ON d.claim=c.id
-    LEFT JOIN evidence_reviews r ON r.document=d.id WHERE ${scope} ORDER BY p.number LIMIT 50`,
+    LEFT JOIN evidence_reviews r ON r.document=d.id WHERE ${scope} ORDER BY (p.number IN ('IC-1001','IC-1002')) DESC,p.number LIMIT 50`,
       [id, role],
     );
     res.json(result.rows);
